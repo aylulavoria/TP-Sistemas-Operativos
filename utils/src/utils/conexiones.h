@@ -88,6 +88,7 @@ typedef enum {
     SYSCALL_MUTEX_CREATE,
     SYSCALL_MEM_ALLOC,
     SYSCALL_MEM_FREE,
+    SEG_FAULT,
 
     //* FIN: KERNEL SCHEDULER - CPU
     // ======================================

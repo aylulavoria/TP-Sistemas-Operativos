@@ -232,3 +232,6 @@ t_memory_stick* encontrar_stick_segun_direccion(uint32_t direccion_fisica);
 //MMU:
 uint32_t mmu_traducir_direccion(uint32_t direccion_logica_base, size_t bytes_a_copiar);
 t_segmento* get_segmento_por_id(uint32_t id_segmento);
+
+extern bool syscall_exit_ejecutada;
+void notificar_seg_fault_al_scheduler(void);

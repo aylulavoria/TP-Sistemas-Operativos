@@ -521,6 +521,36 @@ void *handle_cpu(void *arg)
             log_error(log_ks, "MEM_FREE falló para el PID <%d> - Segmento <%u>", pid, id_segmento);
             break;
         }
+        case SEG_FAULT: {
+            t_paquete* paquete_seg_fault = recibir_paquete(cpu->socket_cpu);
+            pid_t pid = cpu->pid_actual;
+
+            pthread_mutex_lock(&mutex_cola_exec);
+            t_proceso_pcb* proceso = remover_proceso_por_pid(cola_exec, pid);
+            pthread_mutex_unlock(&mutex_cola_exec);
+
+            if (proceso == NULL) {
+                log_error(log_ks, "Error: No se encontró el proceso con PID %d en la cola de EXEC.", pid);
+                break;
+            }
+
+            cancelar_hilo_quantum_si_existe(proceso, "SEG_FAULT");
+            
+            pthread_mutex_lock(&mutex_cola_exit);
+            cambiar_estado_proceso(proceso, EXIT);
+            list_add(cola_exit, proceso);
+            pthread_mutex_unlock(&mutex_cola_exit);
+
+            pthread_mutex_lock(&mutex_lista_cpu_conectadas);
+            cpu->estado = CPU_LIBRE;
+            cpu->pid_actual = -1;
+            pthread_cond_signal(&cond_lista_cpu_conectadas);
+            pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+
+            log_debug(log_ks, "CPU informa un SEG_FAULT, finaliza proceso %d ", pid);
+
+            break;
+        }
         case ERROR:
             log_error(log_ks, "CPU FD %d se desconectó. Terminando handle", socket_cpu);
             return NULL;

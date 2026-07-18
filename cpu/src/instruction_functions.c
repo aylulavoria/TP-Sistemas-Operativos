@@ -194,6 +194,12 @@ bool ejecutar_mov_out(char* registro){
     
     if (resultado == ERROR) {
         log_warning(log_cpu, "MOV_OUT: OCURRIÓ UN ERROR EN EL DMA.");
+        log_error(
+        log_cpu,
+        "MOV_OUT - SEG_FAULT: Dirección lógica inválida (%u)",
+        direccion_logica
+        );
+        notificar_seg_fault_al_scheduler();
         return false;
     }
 
@@ -481,4 +487,13 @@ void set_reg_value(size_t reg_size, void* registro, uint32_t valor){
     } else {
         *((uint8_t*) registro) = (uint8_t) valor;
     }
+}
+
+void notificar_seg_fault_al_scheduler(void)
+{
+    op_code operacion = SEG_FAULT;
+    send(conexion_ks, &operacion, sizeof(op_code), 0);
+
+    se_ejecuto_syscall = true;
+    syscall_exit_ejecutada = true;
 }
