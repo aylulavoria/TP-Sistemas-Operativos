@@ -794,17 +794,18 @@ void *handle_ms(void *arg)
     nuevo_memory_stick->puerto = puerto_ms;
     // la primera vez, pos_mem = 0, luego se actualiza con cada MemStick agregado
     // avanzamos +1 para no pisar el ultimo byte
-    agregar_espacio_libre_de_stick(nuevo_memory_stick->inicio,tamanio_ms);
 
     list_add(sticks_conectados, nuevo_memory_stick);
     posicion_memoria += tamanio_ms; // TODO: PENSAR
+    agregar_espacio_libre_de_stick(nuevo_memory_stick->inicio,tamanio_ms);
 
 
     //hacemos funcion para agrandar espacio de memoria cada vez que se un stick
-    t_hueco_libre* nuevo_hueco = malloc(sizeof(t_hueco_libre));
-    nuevo_hueco->base = nuevo_memory_stick->inicio;
-    nuevo_hueco->tamanio = nuevo_memory_stick->tamanio;
-    list_add(huecos, nuevo_hueco);
+    // t_hueco_libre* nuevo_hueco = malloc(sizeof(t_hueco_libre));
+    // nuevo_hueco->base = nuevo_memory_stick->inicio;
+    // nuevo_hueco->tamanio = nuevo_memory_stick->tamanio;
+    // list_add(huecos, nuevo_hueco);
+
 
     log_info(log_km, "## Memory Stick de %d bytes Conectada", tamanio_ms);
     log_debug(log_km, "Se conecta memory stick %d", id_ms);

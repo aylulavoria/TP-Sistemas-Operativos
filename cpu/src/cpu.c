@@ -429,9 +429,18 @@ void execute(){
         
             exito = ejecutar_mov_out(instruccion_actual.params[1]);
 
-            if(!exito){
-                log_error(log_cpu,"cpu.c ejecutar_COPY_MEM: falló");
-                error_fatal = true;
+            //if(!exito){
+                //log_error(log_cpu,"cpu.c ejecutar_COPY_MEM: falló");
+                //error_fatal = true;
+                //break;
+            //}
+
+            if (!exito) {
+                if (!se_ejecuto_syscall) {
+                    log_error(log_cpu, "MOV_OUT: ocurrió un error interno");
+                    error_fatal = true;
+                }
+
                 break;
             }
         }
