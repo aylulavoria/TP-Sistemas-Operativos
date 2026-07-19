@@ -8,7 +8,7 @@
 # > Para poder ejecutar este script deben de dársele permisos de ejecución, mediante el comando en la terminal:
 # > chmod +x makerun.sh
 
-path_proceso_inicial="./plug-n-pray-pruebas/PLANI_PRE_0.prc"
+path_proceso_inicial="./PLANI_PRE_0.prc"
 
 
 # Este script crea terminales Xterm
@@ -152,7 +152,7 @@ open_xterm "KERNEL SCHEDULER" \
     "sleep 1; ./kernel_scheduler/bin/kernel_scheduler ./config/PLANI/kernelScheduler-copy.config $path_proceso_inicial"
 
 open_xterm "MEMORY STICK" \
-    "sleep 1; ./memory_stick/bin/memory_stick ./config/PLANI/memorySitck-copy.config 512"
+    "sleep 1; ./memory_stick/bin/memory_stick ./config/PLANI/memoryStick-copy.config 512"
 
 open_xterm "CPU 100" \
     "sleep 1; ./cpu/bin/cpu ./config/PLANI/cpu-copy.config 100"
