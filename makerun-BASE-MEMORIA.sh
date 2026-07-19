@@ -146,25 +146,25 @@ run_make "cpu"              "./cpu"
 # Corre cada programa en una terminal Xterm (a traves de la funcion creada mas arriba para mas placer)
 
 open_xterm "KERNEL MEMORY" \
-    "sleep 1; ./kernel_memory/bin/kernel_memory ./config/PLANI/kernelMemory.config"
+    "sleep 1; ./kernel_memory/bin/kernel_memory ./config/PLANI/kernelMemory-copy.config"
 
 open_xterm "KERNEL SCHEDULER" \
-    "sleep 1; ./kernel_scheduler/bin/kernel_scheduler ./config/PLANI/kernelScheduler.config $path_proceso_inicial"
+    "sleep 1; ./kernel_scheduler/bin/kernel_scheduler ./config/PLANI/kernelScheduler-copy.config $path_proceso_inicial"
 
 open_xterm "MEMORY STICK" \
-    "sleep 1; ./memory_stick/bin/memory_stick ./config/PLANI/memoryStick.config 256"
+    "sleep 1; ./memory_stick/bin/memory_stick ./config/PLANI/memorySitck-copy.config 512"
 
 open_xterm "CPU 100" \
-    "sleep 1; ./cpu/bin/cpu ./config/PLANI/cpu.config 100"
+    "sleep 1; ./cpu/bin/cpu ./config/PLANI/cpu-copy.config 100"
 
 open_xterm "IO" \
-    "sleep 1; ./io/bin/io ./config/PLANI/io.config SLEEP"
+    "sleep 1; ./io/bin/io ./config/PLANI/io-copy.config SLEEP"
 
 open_xterm "IO" \
-    "sleep 1; ./io/bin/io ./config/PLANI/io.config STDIN"
+    "sleep 1; ./io/bin/io ./config/PLANI/io-copy.config STDIN"
 
 open_xterm "IO" \
-    "sleep 1; ./io/bin/io ./config/PLANI/io.config STDOUT"
+    "sleep 1; ./io/bin/io ./config/PLANI/io-copy.config STDOUT"
 
 open_xterm "SWAP" \
-    "sleep 1; ./swap/bin/swap ./config/PLANI/swap"
+    "sleep 1; ./swap/bin/swap ./config/PLANI/swap-copy.config"

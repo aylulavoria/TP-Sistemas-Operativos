@@ -161,4 +161,4 @@ open_xterm "IO" \
     "sleep 1; ./io/bin/io ./config/PLANI/io-copy.config SLEEP"
 
 open_xterm "SWAP" \
-    "sleep 1; ./swap/bin/swap ./config/PLANI/swap.config"
+    "sleep 1; ./swap/bin/swap ./config/PLANI/swap-copy.config"
