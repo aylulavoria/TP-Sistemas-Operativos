@@ -67,6 +67,7 @@ int main(int argc, char *argv[])
 
     // inicializamos estructuras
     diccionario_contextos_ejecucion = dictionary_create();
+    diccionario_procesos_suspendidos = dictionary_create();
     diccionario_instrucciones = dictionary_create();
     sticks_conectados = list_create();
     huecos = list_create();
@@ -160,7 +161,9 @@ void *handle_ks(void *arg)
 
     while (true)
     {
+        log_debug(log_km, "listo para reicbir operacion de KS");
         int codigo_operacion = recibir_operacion(socket_ks);
+        log_debug(log_km, "Se recibio la operacion: %d", codigo_operacion);
 
         switch (codigo_operacion)
         {
@@ -455,12 +458,18 @@ void *handle_ks(void *arg)
                 break;
             }
 
+            log_debug(log_km, "Se econtro un contexto asociado al pid %d", pid);
+
             t_list* segmentos = contexto->tabla_segmentos;
             t_segmento* segmento;
             char* contenido;
             t_list* backup_metadata = list_create();
+
+            log_debug(log_km, "Se comienza iteracion sobre la tabla de segmentos", pid);
             
             for (int i = 0; i < list_size(segmentos); i++){
+
+                log_debug(log_km, "Procesando segmento nro %d", i);
 
                 segmento = list_get(segmentos, i);
                 contenido = obtener_contenido_segmento(segmento);
@@ -470,8 +479,14 @@ void *handle_ks(void *arg)
                     break;
                 }
 
+                log_debug(log_km, "Se obtubo correctamente el contenido del segmento %d del pid %d", i, pid);
+                log_debug(log_km, "Enviando el segmento al swap");
+
                 uint32_t bloque_en_swap = enviar_segmento_a_swap(pid, segmento, contenido);
                 free(contenido);
+
+                log_debug(log_km, "Segmento enviado a swap");
+                log_debug(log_km, "Guardando metadata del segmento");
 
                 //guardo metadata del segmento
                 t_metadata_swap* backup = malloc(sizeof(t_metadata_swap));
@@ -481,16 +496,25 @@ void *handle_ks(void *arg)
                 backup->bloque_swap = bloque_en_swap;
 
                 list_add(backup_metadata, backup);
+
+                log_debug(log_km, "Backup Creado");
             }
 
-            dictionary_put(diccionario_procesos_suspendidos, pid_str,backup_metadata);
+            log_debug(log_km, "Guardando backups metadata de todos los segmentos");
+
+            dictionary_put(diccionario_procesos_suspendidos, pid_str, (void*)backup_metadata);
 
             //ahora que se esta guardado, limpiamos la tabla de segmentos
-
+            
+            log_debug(log_km, "Limpiando tabla de segmentos...");
+            
             for(int i = 0; i < list_size(segmentos); i++){
+                log_debug(log_km, "liberar espacio en memoria del segmento %d", i);
                 t_segmento* segmento_aux = list_get(segmentos,i);
                 liberar_espacio_en_memoria(segmento_aux);
             } 
+
+            log_debug(log_km, "Espacio liberado en memoria, haciendo free de las estructuras auxiliares");
 
             list_clean_and_destroy_elements(segmentos, free);
             free(pid_str);

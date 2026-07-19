@@ -145,7 +145,7 @@ void *handle_cpu(void *arg)
             list_add(cola_block, proceso);
             pthread_mutex_unlock(&mutex_cola_block);
 
-            iniciar_temporizador_timeout(cpu->pid_actual);
+            iniciar_temporizador_timeout(pid);
 
             // Liberar la CPU
             pthread_mutex_lock(&mutex_lista_cpu_conectadas);
