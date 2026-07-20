@@ -230,9 +230,37 @@ void *handle_ks(void *arg)
             uint32_t direccion_fisica = *(uint32_t*)list_get(pedido_lectura, 1);
             uint32_t cantidad_bytes = *(uint32_t*)list_get(pedido_lectura, 2);
 
+            t_memory_stick* stick = encontrar_stick_por_base_del_segmento(direccion_fisica);
+            if(stick == NULL){
+                log_error(log_km, "NO existe un Memory Stick con la direccion fisica %u", direccion_fisica);
+                op_code respuesta = ERROR_ESCRITURA;
+                send(socket_ks, &respuesta, sizeof(respuesta),0);
+                list_destroy_and_destroy_elements(pedido_lectura, free);
+
+                break;
+            }
+
+            uint32_t direccion_stick = direccion_fisica - stick->inicio;
+            if (direccion_stick > stick->tamanio ||
+                cantidad_bytes > stick->tamanio - direccion_stick) {
+
+                log_error(log_km,
+                    "La lectura excede el Memory Stick %d", stick->id);
+
+                op_code respuesta = ERROR_LECTURA;
+                send(socket_ks, &respuesta, sizeof(respuesta), 0);
+
+                list_destroy_and_destroy_elements(pedido_lectura, free);
+                break;
+            }
+
             if(!acceso_valido_en_segmentos(pid,direccion_fisica,cantidad_bytes)){
                log_error(log_km, "No es un segmento valido/el proceso no tiene acceso a este segmento");
-               op_code respuesta_lectura = ERROR_ESCRITURA;
+               
+               //op_code respuesta_lectura = ERROR_ESCRITURA;
+               op_code respuesta_lectura = ERROR_LECTURA;
+
+               
                send(socket_ks, &respuesta_lectura, sizeof(respuesta_lectura), 0);
 
                list_destroy_and_destroy_elements(pedido_lectura, free);
@@ -241,15 +269,15 @@ void *handle_ks(void *arg)
 
             t_paquete *solicitud_lectura = crear_paquete(SOLICITUD_LECTURA);
 
-            agregar_a_paquete(solicitud_lectura, &direccion_fisica, sizeof(uint32_t));
+            agregar_a_paquete(solicitud_lectura, &direccion_stick, sizeof(uint32_t));
             agregar_a_paquete(solicitud_lectura, &cantidad_bytes, sizeof(cantidad_bytes));
 
-            enviar_paquete_send_all(solicitud_lectura, socket_memory_stick);
+            enviar_paquete_send_all(solicitud_lectura, stick->socket);
 
             eliminar_paquete(solicitud_lectura);
 
             op_code respuesta_lectura;
-            int recibidos = recv(socket_memory_stick, &respuesta_lectura, sizeof(respuesta_lectura), MSG_WAITALL);
+            int recibidos = recv(stick->socket, &respuesta_lectura, sizeof(respuesta_lectura), MSG_WAITALL);
             if (recibidos != sizeof(respuesta_lectura))
             {
                 log_error(log_km, "NO recibimos respuesta del Memory Stick");
@@ -268,7 +296,7 @@ void *handle_ks(void *arg)
                     break;
                 }
 
-                int bytes_leidos = recv(socket_memory_stick, contenido_leido, cantidad_bytes, MSG_WAITALL);
+                int bytes_leidos = recv(stick->socket, contenido_leido, cantidad_bytes, MSG_WAITALL);
 
                 if (bytes_leidos != cantidad_bytes)
                 {
@@ -280,7 +308,7 @@ void *handle_ks(void *arg)
                     break;
                 }
                 t_paquete* enviar_respuesta_lectura = crear_paquete(respuesta_lectura);
-                agregar_a_paquete(enviar_respuesta_lectura,contenido_leido,sizeof(contenido_leido));
+                agregar_a_paquete(enviar_respuesta_lectura, contenido_leido, cantidad_bytes);
                 enviar_paquete_send_all(enviar_respuesta_lectura,socket_ks);
                 // send(socket_ks, &respuesta_lectura, sizeof(respuesta_lectura), 0);
                 // send(socket_ks, contenido_leido, cantidad_bytes, 0);
@@ -309,6 +337,42 @@ void *handle_ks(void *arg)
                                                                         //  e ok, es actualizar los tipos
             char *contenido_a_escribir = (char *)list_get(pedido_escritura, 3);
 
+            t_memory_stick* stick = encontrar_stick_por_base_del_segmento(direccion_fisica);
+            if(stick == NULL){
+                log_error(log_km, "NO existe un Memory Stick con la direccion fisica %u", direccion_fisica);
+
+                op_code respuesta = ERROR_ESCRITURA;
+                send(socket_ks, &respuesta, sizeof(respuesta),0);
+                list_destroy_and_destroy_elements(pedido_escritura, free);
+            };
+
+            uint32_t direccion_stick = direccion_fisica - stick->inicio;
+
+            log_info(log_km,
+                "MS %d: global=%u, local=%u, bytes=%u, tamanio=%u",
+                stick->id,
+                direccion_fisica,
+                direccion_stick,
+                cantidad_bytes,
+                stick->tamanio
+            );
+
+            if (direccion_stick > stick->tamanio || cantidad_bytes > stick->tamanio - direccion_stick) {
+                log_error(log_km,
+                    "La escritura excede el Memory Stick %d: offset=%u, bytes=%u, tamaño=%u",
+                    stick->id,
+                    direccion_stick,
+                    cantidad_bytes,
+                    stick->tamanio
+                );
+
+                op_code respuesta = ERROR_ESCRITURA;
+                send(socket_ks, &respuesta, sizeof(respuesta), 0);
+
+                list_destroy_and_destroy_elements(pedido_escritura, free);
+                break;
+            }
+
                 if(!acceso_valido_en_segmentos(pid,direccion_fisica,cantidad_bytes)){
                     log_error(log_km, "No es un segmento valido/el proceso no tiene acceso a este segmento");
                     op_code respuesta_escritura = ERROR_ESCRITURA;
@@ -322,17 +386,17 @@ void *handle_ks(void *arg)
 
                 t_paquete* solicitud_escritura = crear_paquete(SOLICITUD_ESCRITURA);
                 
-                agregar_a_paquete(solicitud_escritura, &direccion_fisica, sizeof(uint32_t));
+                agregar_a_paquete(solicitud_escritura, &direccion_stick, sizeof(uint32_t));
                 agregar_a_paquete(solicitud_escritura, &cantidad_bytes,sizeof(int));
                 agregar_a_paquete(solicitud_escritura, contenido_a_escribir, cantidad_bytes);
 
-                enviar_paquete_send_all(solicitud_escritura,socket_memory_stick);
+                enviar_paquete_send_all(solicitud_escritura,stick->socket);
 
                 eliminar_paquete(solicitud_escritura);
 
                 op_code respuesta_escritura;
 
-                int recibidos = recv(socket_memory_stick,&respuesta_escritura,sizeof(respuesta_escritura),MSG_WAITALL);
+                int recibidos = recv(stick->socket,&respuesta_escritura,sizeof(respuesta_escritura),MSG_WAITALL);
                 
                 if(recibidos != sizeof(respuesta_escritura)){
                 log_error(log_km, "NO recibimos respuesta del Memory Stick");
