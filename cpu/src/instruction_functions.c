@@ -199,7 +199,7 @@ bool ejecutar_mov_out(char* registro){
         "MOV_OUT - SEG_FAULT: Dirección lógica inválida (%u)",
         direccion_logica
         );
-        notificar_seg_fault_al_scheduler();
+
         return false;
     }
 

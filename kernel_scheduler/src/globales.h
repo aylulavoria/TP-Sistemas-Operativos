@@ -5,6 +5,7 @@
 #include <commons/collections/list.h>
 #include <stdbool.h>
 #include <time.h>
+#include <stdint.h>
 
 typedef enum {
     FIFO,
@@ -34,6 +35,7 @@ typedef struct t_proceso_pcb {
     pthread_t id_hilo_quantum;
     bool tiene_hilo_quantum;
     time_t tiempo_en_suspension;
+    uint32_t control_io;
 } t_proceso_pcb;
 typedef struct
 {
@@ -68,6 +70,11 @@ typedef struct
     uint32_t tamanio;
     uint32_t direccion_fisica;
 } t_peticion_stdin;
+
+typedef struct {
+    pid_t pid;
+    uint32_t control_io;
+} t_args_timeout;
 
 // Declaraciones de variables globales - Planificación
 extern t_cola_nivel* array_colas_ready;

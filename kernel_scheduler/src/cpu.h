@@ -17,7 +17,7 @@ void* handle_cpu(void* arg);
 void enviar_proceso_a_io_sleep(pid_t pid, int tiempo_sleep);
 void enviar_proceso_a_io_stdout(pid_t pid, char* contenido);
 void enviar_proceso_a_io_stdin(pid_t pid, uint32_t tamanio, uint32_t direccion_fisica);
-void iniciar_temporizador_timeout(pid_t pid);
+void iniciar_temporizador_timeout(pid_t pid, uint32_t control_io);
 const char* operacion_to_string(op_code operacion);
 int recibir_cpu_id(int socket);
 int generar_pid();

@@ -397,6 +397,7 @@ t_proceso_pcb* crear_pcb(pid_t pid, int prioridad) {
     pcb->tiene_hilo_quantum = false;
     pcb->id_hilo_quantum = 0;
     pcb->tiempo_en_suspension = 0;
+    pcb->control_io = 0;
  
     log_info(log_ks, "## (%d) Se crea el proceso - Estado: NEW", pid);
 
@@ -556,23 +557,98 @@ t_proceso_pcb* remover_proceso_por_pid(t_list* cola, pid_t pid) {
     return NULL;
 }
 
-void iniciar_temporizador_timeout(pid_t pid) {    
-    pthread_t hilo_timeout;
+void iniciar_temporizador_timeout(pid_t pid, uint32_t control_io) {    
+  /*   pthread_t hilo_timeout;
     pid_t *pid_ptr = malloc(sizeof(pid_t));
     *pid_ptr = pid;
     pthread_create(&hilo_timeout, NULL, temporizador_timeout, (void*)pid_ptr); 
-    pthread_detach(hilo_timeout); 
+    pthread_detach(hilo_timeout);  */
+ 
+    pthread_t hilo_timeout;
+
+    t_args_timeout* args =
+        malloc(sizeof(t_args_timeout));
+
+    if (args == NULL) {
+        log_error(log_ks, "No se pudieron crear los argumentos del timeout");
+        return;
+    }
+
+    args->pid = pid;
+    args->control_io = control_io;
+
+    int resultado = pthread_create(&hilo_timeout, NULL, temporizador_timeout, args);
+
+    if (resultado != 0) {
+        free(args);
+
+        log_error(log_ks, "No se pudo crear el timeout del PID <%d>", pid);
+
+        return;
+    }
+
+    pthread_detach(hilo_timeout);
 }
 
 void* temporizador_timeout(void* arg) {    
-    pid_t pid = *(pid_t*)arg;
-    free(arg);
+    //pid_t pid = *(pid_t*)arg;
+    t_args_timeout* args = arg;
+
+    pid_t pid = args->pid;
+    uint32_t control_del_timeout = args->control_io;
+
+    free(args);
+
+    log_debug(log_ks, "Inicia timeout para PID %d, IO %u", pid, control_del_timeout);
 
     usleep(suspension_timeout * 1000);
 
     pthread_mutex_lock(&mutex_cola_block);
-    t_proceso_pcb *proceso = remover_proceso_por_pid(cola_block, pid);
-    if (proceso != NULL) {
+
+    t_proceso_pcb* proceso = buscar_proceso_por_id(pid, cola_block);
+
+    if(proceso == NULL) {
+        pthread_mutex_unlock(&mutex_cola_block);
+
+        log_debug(log_ks, "PID %d terminó su IO antes del timeout", pid);
+
+        return NULL;
+    }
+
+    if(proceso->control_io != control_del_timeout){
+        pthread_mutex_unlock(&mutex_cola_block);
+
+        log_debug(log_ks, "Timeout viejo descartado para PID %d", pid);
+
+        return NULL;
+    }
+
+
+    proceso = remover_proceso_por_pid(cola_block, pid);
+
+    pthread_mutex_lock(&mutex_cola_susp_block);
+
+    cambiar_estado_proceso(proceso, SUSP_BLOCK);
+    list_add(cola_susp_block, proceso);
+
+    proceso->tiempo_en_suspension = time(NULL);
+
+    pthread_mutex_unlock(&mutex_cola_susp_block);
+    pthread_mutex_unlock(&mutex_cola_block);
+
+    log_debug(log_ks, "Timeout agotado. El proceso %d pasa a SUSP_BLOCK", pid);
+
+    op_code codigo = SUSPENDER_PROCESO;
+
+    send(conexion_km, &codigo, sizeof(codigo),0);
+    send(conexion_km,&pid,sizeof(pid_t),0);
+
+    return NULL;
+
+
+}
+
+   /*  if (proceso != NULL) {
         // CASO A: El tiempo se agoto y la IO no termino ahora lo metemos a cola_susp_block
         
         pthread_mutex_lock(&mutex_cola_susp_block);
@@ -583,12 +659,12 @@ void* temporizador_timeout(void* arg) {
         pthread_mutex_unlock(&mutex_cola_block); 
 
         log_info(log_ks, "Timeout agotado. El proceso %d pasa a SUSP_BLOCK", pid);
-        printf("ESTE ES EÑ PID DEL SUSPENDER PROCESO DESDE KS %d", pid);
+        printf("ESTE ES EÑ PID DEL SUSPENDER PROCESO DESDE KS %d", pid); */
 
         // 3. LA ORDEN A MEMORIA (Swapping) aca tenemos que avisarle a memoria que suspenda el proceso
         //t_paquete *paquete_suspension = crear_paquete(SUSPENDER_PROCESO); 
         //agregar_a_paquete(paquete_suspension, &pid, sizeof(pid_t));
-        op_code codigo = SUSPENDER_PROCESO;
+       /*  op_code codigo = SUSPENDER_PROCESO;
         send(conexion_km, &codigo, sizeof(codigo),0);
         send(conexion_km,&pid,sizeof(pid_t),0);
         // enviar_paquete_send_all(paquete_suspension, conexion_km);
@@ -600,4 +676,4 @@ void* temporizador_timeout(void* arg) {
     }
 
     return NULL;
-}
+} */

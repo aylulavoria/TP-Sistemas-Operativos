@@ -329,7 +329,7 @@ void* controlar_quantum(void* arg)
         
         pthread_mutex_lock(&mutex_cola_exec);
 
-        t_proceso_pcb *proceso = remover_proceso_por_pid(cola_exec, pid);
+       t_proceso_pcb *proceso = remover_proceso_por_pid(cola_exec, pid);
 
         pthread_mutex_unlock(&mutex_cola_exec);
 

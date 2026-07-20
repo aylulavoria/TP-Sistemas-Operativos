@@ -141,11 +141,16 @@ void *handle_cpu(void *arg)
             // Actualizar PCB, cambiar estado y mover a la cola de BLOCK
             // la cola de block es gestionada por el planificador de mediano plazo
             pthread_mutex_lock(&mutex_cola_block);
+
+            proceso->control_io++;
+            uint32_t control_io_actual = proceso->control_io;
+
             cambiar_estado_proceso(proceso, BLOCK);
             list_add(cola_block, proceso);
+
             pthread_mutex_unlock(&mutex_cola_block);
 
-            iniciar_temporizador_timeout(cpu->pid_actual);
+            iniciar_temporizador_timeout(proceso->pid, control_io_actual);
 
             // Liberar la CPU
             pthread_mutex_lock(&mutex_lista_cpu_conectadas);
@@ -182,12 +187,16 @@ void *handle_cpu(void *arg)
 
             // proceso->pc = pc_actualizado; // No se recibe el PC actualizado en este syscall
             pthread_mutex_lock(&mutex_cola_block);
+
+            proceso->control_io++;
+            uint32_t control_io_actual = proceso->control_io;
+
             cambiar_estado_proceso(proceso, BLOCK);
             pid = proceso->pid;
             list_add(cola_block, proceso);
             pthread_mutex_unlock(&mutex_cola_block);
 
-            iniciar_temporizador_timeout(cpu->pid_actual);
+            iniciar_temporizador_timeout(pid, control_io_actual);
 
             pthread_mutex_lock(&mutex_lista_cpu_conectadas);
             cpu->estado = CPU_LIBRE;
@@ -221,12 +230,16 @@ void *handle_cpu(void *arg)
             }
 
             pthread_mutex_lock(&mutex_cola_block);
+
+            proceso->control_io++;
+            uint32_t control_io_actual = proceso->control_io;
+
             cambiar_estado_proceso(proceso, BLOCK);
             pid = proceso->pid;
             list_add(cola_block, proceso);
             pthread_mutex_unlock(&mutex_cola_block);
 
-            iniciar_temporizador_timeout(cpu->pid_actual);
+            iniciar_temporizador_timeout(pid, control_io_actual);
 
             pthread_mutex_lock(&mutex_lista_cpu_conectadas);
             cpu->estado = CPU_LIBRE;
@@ -435,7 +448,7 @@ void *handle_cpu(void *arg)
                 actualizar_prioridad_proceso(mutex->pid_proceso, proceso->prioridad);
                 pthread_mutex_unlock(&mutex_lista_mutex);
 
-                iniciar_temporizador_timeout(cpu->pid_actual);
+              
 
                 log_debug(log_ks, "## (%d) - Intenta tomar Mutex '%s' y se bloquea.", pid, nombre_mutex);
 
