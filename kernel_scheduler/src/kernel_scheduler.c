@@ -432,7 +432,7 @@ char* solicitar_contenido_a_km(int socket_km, pid_t pid, uint32_t direccion_fisi
     buffer_global_tamanio_contenido_km = tamanio;
 
     // Enviamos la solicitud a Kernel Memory
-    op_code codigo_operacion = SOLICITAR_CONTENIDO_MEMORIA;
+    op_code codigo_operacion = STDOUT_LECTURA;
     t_paquete *paquete_contexto = crear_paquete(codigo_operacion);
     agregar_a_paquete(paquete_contexto, &pid, sizeof(pid_t));
     agregar_a_paquete(paquete_contexto, &direccion_fisica, sizeof(uint32_t));
