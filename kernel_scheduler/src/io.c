@@ -201,6 +201,7 @@ void finalizar_io(pid_t pid) {
         pthread_cond_signal(&cond_cola_susp_ready);
         pthread_mutex_unlock(&mutex_cola_susp_ready);
 
+        desuspender_procesos();
         log_info(log_ks, "## (%d) finalizó IO y pasa a SUSP. READY", pid);
         return;
     }

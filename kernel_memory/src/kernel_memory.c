@@ -68,6 +68,7 @@ int main(int argc, char *argv[])
     // inicializamos estructuras
     diccionario_contextos_ejecucion = dictionary_create();
     diccionario_instrucciones = dictionary_create();
+    diccionario_procesos_suspendidos = dictionary_create();
     sticks_conectados = list_create();
     huecos = list_create();
 
@@ -405,6 +406,9 @@ void *handle_ks(void *arg)
             
             if (segmentos_del_proceso_suspendido == NULL) {
                 log_error(log_km, "Error al desuspender PID %d", pid);
+                
+                op_code fail = DESUSPENDER_PROCESO_FAIL;
+                send(socket_ks,&fail,sizeof(op_code),0);
                 free(pid_str);
                 break;
             }
@@ -431,8 +435,13 @@ void *handle_ks(void *arg)
                 free(contenido);
             }
 
-            dictionary_remove_and_destroy(diccionario_procesos_suspendidos,pid_str,(void*)list_destroy_and_destroy_elements);
+            //dictionary_remove_and_destroy(diccionario_procesos_suspendidos,pid_str,(void*)list_destroy_and_destroy_elements);
+            dictionary_remove_and_destroy(diccionario_procesos_suspendidos,pid_str, destruir_metadata_suspendida);
+
             free(pid_str);
+
+            op_code desuspender_ok = DESUSPENDER_PROCESO_OK;
+            send(socket_ks, &desuspender_ok, sizeof(desuspender_ok), 0);
         }
             break;
 
@@ -1593,4 +1602,8 @@ void agregar_espacio_libre_de_stick(uint32_t inicio_nuevo_stick, uint32_t tamani
 
     list_add(huecos, nuevo_hueco);
     list_sort(huecos, comparar_huecos_por_base);
+}
+
+void destruir_metadata_suspendida(void *valor){
+    list_destroy_and_destroy_elements(valor, free);
 }
