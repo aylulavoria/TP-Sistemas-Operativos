@@ -245,8 +245,8 @@ void* handle_km(void* arg) {
                 sem_post(&sem_creacion_segmento);
                 break;
             }
-            case RESPUESTA_ESCRITURA_MEMORIA: {
-                log_debug(log_ks, "KM confirmo RESPUESTA_ESCRITURA_MEMORIA");
+            case ESCRITURA_OK: {
+                log_debug(log_ks, "KM confirmo ESCRITURA_OK");
                 sem_post(&sem_confirmacion_escritura);
                 break;
             }
@@ -473,7 +473,7 @@ eliminar_paquete(paquete_mem_free);
 }
 
 void solicitar_escritura_a_km(int socket_km, pid_t pid, uint32_t direccion_fisica, char* contenido)  {
-    op_code codigo_operacion = SOLICITAR_ESCRITURA_MEMORIA;   
+    op_code codigo_operacion = STDIN_ESCRITURA;   
     int cantidad_bytes = strlen(contenido);  
 
     t_paquete *paquete_escritura = crear_paquete(codigo_operacion);

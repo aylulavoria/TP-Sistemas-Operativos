@@ -206,8 +206,9 @@ void *handle_cpu(void *arg)
             t_list *paquete_stdin = recibir_paquete(cpu->socket_cpu);
 
             pid_t pid;
-            uint32_t tamanio = *(uint32_t *)list_get(paquete_stdin, 0);
-            uint32_t direccion_fisica = *(uint32_t *)list_get(paquete_stdin, 1);
+            uint32_t direccion_fisica = *(uint32_t *)list_get(paquete_stdin, 0);
+            uint32_t tamanio = *(uint32_t *)list_get(paquete_stdin, 1);
+            
             list_destroy_and_destroy_elements(paquete_stdin, free);
 
             pthread_mutex_lock(&mutex_cola_exec);
@@ -522,7 +523,8 @@ void *handle_cpu(void *arg)
             break;
         }
         case SEG_FAULT: {
-            t_paquete* paquete_seg_fault = recibir_paquete(cpu->socket_cpu);
+            //t_paquete* paquete_seg_fault = recibir_paquete(cpu->socket_cpu);
+            
             pid_t pid = cpu->pid_actual;
 
             pthread_mutex_lock(&mutex_cola_exec);
