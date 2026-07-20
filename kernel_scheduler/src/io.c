@@ -243,14 +243,14 @@ bool esperar_y_procesar_respuesta_io(t_io* io, pid_t pid_esperado) {
             uint32_t direccion_fisica = *(uint32_t*)list_get(paquete_fin_io_stdin, 1);
             char* contenido = (char*)list_get(paquete_fin_io_stdin, 2);
 
-            list_destroy_and_destroy_elements(paquete_fin_io_stdin, free);
-
             if (pid_recibido == pid_esperado) {
                 solicitar_escritura_a_km(conexion_km, pid_recibido, direccion_fisica, contenido);
                 finalizar_io(pid_recibido);
             } else {
                 log_error(log_ks, "IO <%d> devolvió FIN_IO_STDIN para PID %d, pero se esperaba %d", io->io_id, pid_recibido, pid_esperado);
             }
+            
+            list_destroy_and_destroy_elements(paquete_fin_io_stdin, free);
 
             break;
         }

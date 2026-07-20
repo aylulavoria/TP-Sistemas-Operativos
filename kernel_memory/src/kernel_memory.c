@@ -371,7 +371,7 @@ void *handle_ks(void *arg)
 
             if (segmento_creado != NULL) {
 
-                list_add(contexto_proceso->tabla_segmentos, segmento_creado);
+                //list_add(contexto_proceso->tabla_segmentos, segmento_creado);
 
                 op_code creacion_ok = CREACION_DE_SEGMENTO_OK;
                 send(socket_ks, &creacion_ok, sizeof(op_code), 0);

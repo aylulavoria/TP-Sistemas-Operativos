@@ -100,7 +100,7 @@ int main(int argc, char* argv[]) {
 
                 list_destroy_and_destroy_elements(segmento_recibido,free);
 
-                free(contenido);
+                //free(contenido);
                 break;
             }
             
