@@ -133,13 +133,13 @@ run_make() {
 #──── BUILDEAMOS CON MAKE──────────────────────────────────────────────────────────
 
 # Make todo los programas (con la funcion especial que imprime output lindo que defini arriba)
+run_make "utils"            "./utils"
 run_make "kernel_memory"    "./kernel_memory"
 run_make "kernel_scheduler" "./kernel_scheduler"
 run_make "memory_stick"     "./memory_stick"
 run_make "cpu"              "./cpu"
-# run_make "io"   "./io"
-# run_make "swap" "./swap"
-
+run_make "io"             "./io"
+run_make "swap"           "./swap"
 
 #──── CORREMOS LAS TERMINALES──────────────────────────────────────────────────────────
 
