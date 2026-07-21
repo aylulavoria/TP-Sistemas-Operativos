@@ -392,7 +392,12 @@ void execute(){
     break;
     case SET:
         ejecutar_set(instruccion_actual.params[1], instruccion_actual.params[2]);
-        cpu.pc++;
+        void* cpu_reg = string_to_registro(instruccion_actual.params[1]);
+    
+        if (cpu_reg != cpu.pc) {
+            cpu.pc++;
+        }
+
     break;
     case MOV_IN:
         {
