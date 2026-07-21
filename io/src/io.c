@@ -122,6 +122,7 @@ void handle_io_stdin() {
         log_info(log_io, "## PID: %d - Fin de IO", pid);  
 
         enviar_fin_io_stdin(pid, direccion_fisica, contenido_stdin);
+        free(contenido_stdin);
     }  
 
     return;
@@ -185,7 +186,7 @@ void enviar_fin_io_stdin(pid_t pid, uint32_t direccion_fisica, char* contenido) 
     t_paquete* paquete_fin_io = crear_paquete(FIN_IO_STDIN);
     agregar_a_paquete(paquete_fin_io, &pid, sizeof(int));
     agregar_a_paquete(paquete_fin_io, &direccion_fisica, sizeof(uint32_t));
-    agregar_a_paquete(paquete_fin_io, contenido, strlen(contenido));
+    agregar_a_paquete(paquete_fin_io, contenido, strlen(contenido) + 1);
     enviar_paquete_send_all(paquete_fin_io, conexion_ks);
     eliminar_paquete(paquete_fin_io);   
 
@@ -200,11 +201,11 @@ tipo_io obtener_tipo_io(char* tipo) {
 }
 
 char* leer_y_validar_contenido(uint32_t tamanio) {
-    char *buffer = malloc(tamanio);
+    char *buffer = malloc(tamanio + 1);
     if (buffer == NULL) {
         return NULL; // Error de asignación
     }
-    memset(buffer, '\0', tamanio);
+    memset(buffer, '\0', tamanio + 1);
 
     int caracter;
     int i = 0;
@@ -219,6 +220,8 @@ char* leer_y_validar_contenido(uint32_t tamanio) {
         }
         // 4. Caso Mayor: Si supera los bytes solicitados, el bucle sigue corriendo para "limpiar" el teclado (Buffer de entrada), pero NO guarda nada más.
     }
+
+    buffer[i] = '\0';
 
     return buffer; 
 }

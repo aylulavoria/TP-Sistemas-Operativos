@@ -501,7 +501,7 @@ bool solicitar_escritura_a_km(int socket_km, pid_t pid, uint32_t direccion_fisic
     agregar_a_paquete(paquete_escritura, &pid, sizeof(int));
     agregar_a_paquete(paquete_escritura, &direccion_fisica, sizeof(uint32_t));
     agregar_a_paquete(paquete_escritura, &cantidad_bytes, sizeof(int));
-    agregar_a_paquete(paquete_escritura, contenido, cantidad_bytes);
+    agregar_a_paquete(paquete_escritura, contenido, cantidad_bytes + 1);
 
     enviar_paquete_send_all(paquete_escritura, socket_km);
     
