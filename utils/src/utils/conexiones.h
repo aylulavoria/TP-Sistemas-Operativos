@@ -132,7 +132,8 @@ typedef enum {
     DESUSPENDER_PROCESO_FAIL,
     FINALIZAR_PROCESO,
     MEMORIA_DISPONIBLE,
-    ERROR_LECTURA
+    ERROR_LECTURA,
+    CREACION_DE_SEGMENTO_FAIL
     // LECTURA_OK,
     // ESCRITURA_OK,
 
@@ -144,4 +145,3 @@ typedef enum {
 int crear_conexion(char *ip, char* puerto);
 int iniciar_servidor(t_log *logger, char *puerto);
 int esperar_cliente(int socket_servidor, t_log* logger);
-    

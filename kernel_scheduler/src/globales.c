@@ -75,6 +75,7 @@ sem_t sem_solicitud_mem_free;
 bool compactacion_exitosa;
 bool desuspension_exitosa;
 bool mem_free_exitoso;
+bool escritura_memoria_exitosa;
 
 void wait_mutex(t_mutex *mutex, pid_t pid_proceso)
 {

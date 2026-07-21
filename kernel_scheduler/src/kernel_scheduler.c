@@ -239,6 +239,12 @@ void* handle_km(void* arg) {
                 sem_post(&sem_creacion_segmento);
                 break;
             }
+            case CREACION_DE_SEGMENTO_FAIL: {
+                strcpy(buffer_respuesta_creacion_segmento, "CREACION_DE_SEGMENTO_FAIL");
+                log_error(log_ks, "Kernel Memory no pudo crear el segmento");
+                sem_post(&sem_creacion_segmento);
+                break;
+            }
             case DESALOJAR_CPU: { 
                 strcpy(buffer_respuesta_creacion_segmento, "DESALOJAR_CPU");
                 log_debug(log_ks, "No se pudo crear el segmento, se dispara compactacion");
@@ -247,7 +253,20 @@ void* handle_km(void* arg) {
             }
             case ESCRITURA_OK: {
                 log_debug(log_ks, "KM confirmo ESCRITURA_OK");
+                escritura_memoria_exitosa = true;
                 sem_post(&sem_confirmacion_escritura);
+                break;
+            }
+            case ERROR_ESCRITURA: {
+                log_error(log_ks, "Kernel Memory informó un error de escritura");
+                escritura_memoria_exitosa = false;
+                sem_post(&sem_confirmacion_escritura);
+                break;
+            }
+            case ERROR_LECTURA: {
+                log_error(log_ks, "Kernel Memory informó un error de lectura");
+                buffer_global_contenido_km = NULL;
+                sem_post(&sem_respuesta_contenido_km);
                 break;
             }
             case COMPACTACION_OK: {
@@ -472,9 +491,10 @@ enviar_paquete_send_all(paquete_mem_free, socket_km);
 eliminar_paquete(paquete_mem_free);
 }
 
-void solicitar_escritura_a_km(int socket_km, pid_t pid, uint32_t direccion_fisica, char* contenido)  {
+bool solicitar_escritura_a_km(int socket_km, pid_t pid, uint32_t direccion_fisica, char* contenido)  {
     op_code codigo_operacion = STDIN_ESCRITURA;   
     int cantidad_bytes = strlen(contenido);  
+    escritura_memoria_exitosa = false;
 
     t_paquete *paquete_escritura = crear_paquete(codigo_operacion);
 
@@ -489,7 +509,7 @@ void solicitar_escritura_a_km(int socket_km, pid_t pid, uint32_t direccion_fisic
 
     sem_wait(&sem_confirmacion_escritura);
 
-    return;
+    return escritura_memoria_exitosa;
 }
 
 void liberar_recursos() {   

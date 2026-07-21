@@ -210,6 +210,42 @@ void finalizar_io(pid_t pid) {
 
 }
 
+void finalizar_proceso_bloqueado_por_error_memoria(pid_t pid) {
+    t_proceso_pcb *proceso = NULL;
+
+    pthread_mutex_lock(&mutex_cola_exec);
+    proceso = remover_proceso_por_pid(cola_exec, pid);
+    pthread_mutex_unlock(&mutex_cola_exec);
+
+    if (proceso == NULL) {
+        pthread_mutex_lock(&mutex_cola_block);
+        proceso = remover_proceso_por_pid(cola_block, pid);
+        pthread_mutex_unlock(&mutex_cola_block);
+    }
+
+    if (proceso == NULL) {
+        pthread_mutex_lock(&mutex_cola_susp_block);
+        proceso = remover_proceso_por_pid(cola_susp_block, pid);
+        pthread_mutex_unlock(&mutex_cola_susp_block);
+    }
+
+    if (proceso == NULL) {
+        log_error(log_ks, "No se encontró el PID <%d> para finalizarlo por error de memoria", pid);
+        return;
+    }
+
+    op_code operacion = FINALIZAR_PROCESO;
+    send(conexion_km, &operacion, sizeof(operacion), 0);
+    send(conexion_km, &pid, sizeof(pid), 0);
+
+    pthread_mutex_lock(&mutex_cola_exit);
+    cambiar_estado_proceso(proceso, EXIT);
+    list_add(cola_exit, proceso);
+    pthread_mutex_unlock(&mutex_cola_exit);
+
+    log_error(log_ks, "## (%d) finalizó por error de acceso a memoria", pid);
+}
+
 // Esta función espera la respuesta del módulo IO y se encarga de liberar la interfaz.
 // Retorna 'true' si el ciclo debe continuar, o 'false' si la IO se desconectó y el hilo debe morir.
 bool esperar_y_procesar_respuesta_io(t_io* io, pid_t pid_esperado) {
@@ -244,8 +280,12 @@ bool esperar_y_procesar_respuesta_io(t_io* io, pid_t pid_esperado) {
             char* contenido = (char*)list_get(paquete_fin_io_stdin, 2);
 
             if (pid_recibido == pid_esperado) {
-                solicitar_escritura_a_km(conexion_km, pid_recibido, direccion_fisica, contenido);
-                finalizar_io(pid_recibido);
+                bool escritura_ok = solicitar_escritura_a_km(conexion_km, pid_recibido, direccion_fisica, contenido);
+                if (escritura_ok) {
+                    finalizar_io(pid_recibido);
+                } else {
+                    finalizar_proceso_bloqueado_por_error_memoria(pid_recibido);
+                }
             } else {
                 log_error(log_ks, "IO <%d> devolvió FIN_IO_STDIN para PID %d, pero se esperaba %d", io->io_id, pid_recibido, pid_esperado);
             }

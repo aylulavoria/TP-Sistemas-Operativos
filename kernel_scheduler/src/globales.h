@@ -143,6 +143,7 @@ extern bool bsod_activo;
 extern bool compactacion_exitosa;
 extern bool desuspension_exitosa;
 extern bool mem_free_exitoso;
+extern bool escritura_memoria_exitosa;
 
 void wait_mutex(t_mutex *mutex, pid_t pid_proceso);
 void signal_mutex(t_mutex *mutex);

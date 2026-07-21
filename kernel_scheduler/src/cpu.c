@@ -198,7 +198,11 @@ void *handle_cpu(void *arg)
 
             char *contenido = solicitar_contenido_a_km(conexion_km, proceso->pid, direccion_fisica, tamanio);
 
-            enviar_proceso_a_io_stdout(pid, contenido);
+            if (contenido == NULL) {
+                finalizar_proceso_bloqueado_por_error_memoria(pid);
+            } else {
+                enviar_proceso_a_io_stdout(pid, contenido);
+            }
 
             break;
         }
@@ -375,7 +379,7 @@ void *handle_cpu(void *arg)
                 pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
                 log_debug(log_ks, "## CPU ID<%d> liberada.", cpu->cpu_id);
 
-                // Aquí se debería finalizar el proceso, similar a SYSCALL_EXIT
+                finalizar_proceso_bloqueado_por_error_memoria(pid);
             }
 
             pthread_mutex_unlock(&mutex_mem_alloc);
