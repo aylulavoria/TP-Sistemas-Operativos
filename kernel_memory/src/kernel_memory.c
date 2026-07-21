@@ -114,7 +114,6 @@ void *handle_connections(void *arg)
             // handle_ms();
             pthread_t hilo_ms;
             pthread_create(&hilo_ms, NULL, handle_ms,socket_cliente);
-            //socket_memory_stick = *socket_cliente;
             //free(socket_cliente);
             break;
         case HANDSHAKE_SWAP:
@@ -239,62 +238,28 @@ void *handle_ks(void *arg)
                break;
             }
 
-            t_paquete *solicitud_lectura = crear_paquete(SOLICITUD_LECTURA);
-
-            agregar_a_paquete(solicitud_lectura, &direccion_fisica, sizeof(uint32_t));
-            agregar_a_paquete(solicitud_lectura, &cantidad_bytes, sizeof(cantidad_bytes));
-
-            enviar_paquete_send_all(solicitud_lectura, socket_memory_stick);
-
-            eliminar_paquete(solicitud_lectura);
-
-            op_code respuesta_lectura;
-            int recibidos = recv(socket_memory_stick, &respuesta_lectura, sizeof(respuesta_lectura), MSG_WAITALL);
-            if (recibidos != sizeof(respuesta_lectura))
-            {
-                log_error(log_km, "NO recibimos respuesta del Memory Stick");
+            void *contenido_leido = malloc(cantidad_bytes);
+            if (contenido_leido == NULL) {
+                log_error(log_km, "No se pudo reservar memoria para la lectura");
+                op_code respuesta_lectura = ERROR_ESCRITURA;
+                send(socket_ks, &respuesta_lectura, sizeof(respuesta_lectura), 0);
                 list_destroy_and_destroy_elements(pedido_lectura, free);
                 break;
             }
 
-            if (respuesta_lectura == LECTURA_OK)
-            {
-                void *contenido_leido = malloc(cantidad_bytes);
-
-                if (contenido_leido == NULL)
-                {
-                    log_error(log_km, "No se pudo reservar memoria para la lectura");
-                    list_destroy_and_destroy_elements(pedido_lectura, free);
-                    break;
-                }
-
-                int bytes_leidos = recv(socket_memory_stick, contenido_leido, cantidad_bytes, MSG_WAITALL);
-
-                if (bytes_leidos != cantidad_bytes)
-                {
-                    log_error(log_km, "Se esperaban <%d> bytes pero se recibieron <%d>", cantidad_bytes, bytes_leidos);
-
-                    free(contenido_leido);
-                    list_destroy_and_destroy_elements(pedido_lectura, free);
-
-                    break;
-                }
-                t_paquete* enviar_respuesta_lectura = crear_paquete(respuesta_lectura);
-                agregar_a_paquete(enviar_respuesta_lectura,contenido_leido,sizeof(contenido_leido));
-                enviar_paquete_send_all(enviar_respuesta_lectura,socket_ks);
-                // send(socket_ks, &respuesta_lectura, sizeof(respuesta_lectura), 0);
-                // send(socket_ks, contenido_leido, cantidad_bytes, 0);
+            bool lectura_ok = leer_de_memory_sticks(direccion_fisica, cantidad_bytes, contenido_leido);
+            if (lectura_ok) {
+                t_paquete* enviar_respuesta_lectura = crear_paquete(LECTURA_OK);
+                agregar_a_paquete(enviar_respuesta_lectura, contenido_leido, cantidad_bytes);
+                enviar_paquete_send_all(enviar_respuesta_lectura, socket_ks);
+                eliminar_paquete(enviar_respuesta_lectura);
                 log_info(log_km, "## PID: %d - Lectura - Dir. Física: %u - Tamaño: %d", pid, direccion_fisica, cantidad_bytes);
-                free(contenido_leido);
-            }
-            else
-            {
-                log_error(log_km, "Ocurrio un error: No se pudo leer el bloque.");
-                printf("soy el print del error de leer de bloque");
-                // TODO: avisar a team KS que tienen que manejar el caso de error
-
+            } else {
+                op_code respuesta_lectura = ERROR_ESCRITURA;
                 send(socket_ks, &respuesta_lectura, sizeof(respuesta_lectura), 0);
             }
+
+            free(contenido_leido);
 
             list_destroy_and_destroy_elements(pedido_lectura, free);
         }
@@ -320,36 +285,14 @@ void *handle_ks(void *arg)
 
                 }
 
-                t_paquete* solicitud_escritura = crear_paquete(SOLICITUD_ESCRITURA);
-                
-                agregar_a_paquete(solicitud_escritura, &direccion_fisica, sizeof(uint32_t));
-                agregar_a_paquete(solicitud_escritura, &cantidad_bytes,sizeof(int));
-                agregar_a_paquete(solicitud_escritura, contenido_a_escribir, cantidad_bytes);
-
-                enviar_paquete_send_all(solicitud_escritura,socket_memory_stick);
-
-                eliminar_paquete(solicitud_escritura);
-
-                op_code respuesta_escritura;
-
-                int recibidos = recv(socket_memory_stick,&respuesta_escritura,sizeof(respuesta_escritura),MSG_WAITALL);
-                
-                if(recibidos != sizeof(respuesta_escritura)){
-                log_error(log_km, "NO recibimos respuesta del Memory Stick");
-                list_destroy_and_destroy_elements(pedido_escritura, free);
-                break;
-                }
-
-                if(respuesta_escritura == ESCRITURA_OK){
+                bool escritura_ok = escribir_en_memory_sticks(direccion_fisica, contenido_a_escribir, cantidad_bytes);
+                op_code respuesta_escritura = escritura_ok ? ESCRITURA_OK : ERROR_ESCRITURA;
                 send(socket_ks, &respuesta_escritura, sizeof(respuesta_escritura), 0);
-                log_info(log_km, "## PID: %d - Escritura - Dir. Física: %u - Tamaño: %d", pid, direccion_fisica, cantidad_bytes);
 
+                if(escritura_ok){
+                    log_info(log_km, "## PID: %d - Escritura - Dir. Física: %u - Tamaño: %d", pid, direccion_fisica, cantidad_bytes);
                 }else{
-                log_error(log_km, "Ocurrio un error: No se pudo escribir el bloque.");
-                printf("soy el print del error de escritura de bloque");
-                // TODO: avisar a team KS que tienen que manejar el caso de error
-
-                send(socket_ks, &respuesta_escritura, sizeof(respuesta_escritura), 0); 
+                    log_error(log_km, "Ocurrio un error: No se pudo escribir el contenido de STDIN.");
                 }
 
                 list_destroy_and_destroy_elements(pedido_escritura, free);
@@ -429,9 +372,15 @@ void *handle_ks(void *arg)
                                                     );
 
                 char* contenido = obtener_contenido_bloque_swap(contexto_suspendido->bloque_swap);
-                escribir_segmento_en_ms(segmento_restaurado, contenido);
+                bool restauracion_ok = escribir_segmento_en_ms(segmento_restaurado, contenido);
 
-                bitarray_clean_bit(bitmap_bloques,contexto_suspendido->bloque_swap);
+                if (restauracion_ok) {
+                    bitarray_clean_bit(bitmap_bloques, contexto_suspendido->bloque_swap);
+                } else {
+                    log_error(log_km, "No se pudo restaurar el segmento <%d> del PID <%d>", contexto_suspendido->id_segmento, contexto_suspendido->pid);
+                    free(contenido);
+                    break;
+                }
                 free(contenido);
             }
 
@@ -775,6 +724,7 @@ void *handle_ms(void *arg)
 {
 
     int socket_ms = *(int *)arg;
+    free(arg);
     int id_ms;
     int tamanio_ms;
     int puerto_ms;
@@ -822,45 +772,7 @@ void *handle_ms(void *arg)
     op_code mem_disponible = MEMORIA_DISPONIBLE;
     send(socket_ks,&mem_disponible, sizeof(op_code),0);
 
-    while (true)
-    {
-        op_code codigo_operacion = recibir_operacion(socket_ms);
-        switch (codigo_operacion)
-        {
-
-        case CONECTAR_MS:
-        {
-            //contador_sticks += 1;
-
-            // // creamos el stick nuevo que se agrega
-            // // malloc para estructura, no para memoria
-            // t_memory_stick *nuevo_memory_stick = malloc(sizeof(t_memory_stick));
-            // nuevo_memory_stick->id = contador_sticks;
-            // nuevo_memory_stick->inicio = posicion_memoria;
-            // nuevo_memory_stick->tamanio = tamanio_ms;
-            // nuevo_memory_stick->socket = socket_ms;
-            // // la primera vez, pos_mem = 0, luego se actualiza con cada MemStick agregado
-            // // avanzamos +1 para no pisar el ultimo byte
-            // posicion_memoria += tamanio_ms + 1; // TODO: PENSAR
-            // list_add(sticks_conectados, nuevo_memory_stick);
-
-            break;
-        }
-
-        case ERROR:
-        {
-            log_debug(log_km, "## BSOD: BLUE SCREEN OF DEATH");
-            op_code bsod = MEMORIA_CORRUPTA;
-            send(socket_ks,&bsod, sizeof(op_code),0);
-            close(socket_ms);
-            return NULL;
-            // avisar a KS
-        }
-        default:
-            log_warning(log_km, "operacion desconocida: %d", codigo_operacion);
-            break;
-        }
-    }
+    return NULL;
 }
 
 t_list *cargar_instrucciones(char *path_instrucciones)
@@ -1294,60 +1206,16 @@ t_memory_stick* encontrar_stick_por_base_del_segmento(uint32_t base_segmento){
 }
 
 void *obtener_contenido_segmento(t_segmento *segmento){
-    uint32_t tamanio_segmento = segmento->limite;
-
-    void *contenido_completo = malloc(tamanio_segmento);
+    void *contenido_completo = malloc(segmento->limite);
 
     if (contenido_completo == NULL){
         log_error(log_km, "No se pudo reservar memoria para leer el segmento <%d>", segmento->id_segmento);
         return NULL;
     }
 
-    uint32_t base_segmento = segmento->base;
-
-    uint32_t bytes_restantes = tamanio_segmento;
-
-    uint32_t desplazamiento_buffer = 0;
-
-    while (bytes_restantes > 0)
-    {
-        t_memory_stick *stick = encontrar_stick_por_base_del_segmento(base_segmento);
-
-        if (stick == NULL)
-        {
-            log_error(
-                log_km, "No existe un MS para la BASE <%u>", base_segmento);
-
-            free(contenido_completo);
-            return NULL;
-        }
-
-        uint32_t base_segmento_en_stick = base_segmento - stick->inicio;
-
-        uint32_t bytes_disponibles_en_stick = stick->tamanio - base_segmento_en_stick;
-
-        uint32_t bytes_a_leer;
-
-        if (bytes_restantes < bytes_disponibles_en_stick){
-            bytes_a_leer = bytes_restantes;
-        }
-        else{
-            bytes_a_leer = bytes_disponibles_en_stick;
-        }
-
-        bool lectura_ok = solicitar_lectura_a_stick(stick, base_segmento_en_stick, bytes_a_leer, (char *)contenido_completo+ desplazamiento_buffer);
-
-        if (!lectura_ok)
-        {
-            free(contenido_completo);
-            return NULL;
-        }
-
-        log_debug(log_km, "Segmento <%d> - MS <%d> - BASE <%u> - BASE_segmento_en_stick <%u> - Bytes <%u>", segmento->id_segmento,stick->id,base_segmento,base_segmento_en_stick,bytes_a_leer);
-
-        base_segmento += bytes_a_leer;
-        bytes_restantes -= bytes_a_leer;
-        desplazamiento_buffer += bytes_a_leer;
+    if (!leer_de_memory_sticks(segmento->base, segmento->limite, contenido_completo)) {
+        free(contenido_completo);
+        return NULL;
     }
 
     return contenido_completo;
@@ -1382,6 +1250,90 @@ bool solicitar_lectura_a_stick(t_memory_stick *stick, uint32_t base_segmento_en_
     if (recibidos != tamanio){
         log_error(log_km, "MS <%d>: se esperaban <%u> bytes y se recibieron <%d>", stick->id, tamanio, recibidos);
         return false;
+    }
+
+    return true;
+}
+
+bool leer_de_memory_sticks(uint32_t direccion_fisica, uint32_t cantidad_bytes, void *destino){
+    uint32_t direccion_actual = direccion_fisica;
+    uint32_t bytes_restantes = cantidad_bytes;
+    uint32_t desplazamiento_buffer = 0;
+
+    while (bytes_restantes > 0) {
+        t_memory_stick *stick = encontrar_stick_por_base_del_segmento(direccion_actual);
+        if (stick == NULL) {
+            log_error(log_km, "No existe MS para la dirección física <%u>", direccion_actual);
+            return false;
+        }
+
+        uint32_t direccion_local = direccion_actual - stick->inicio;
+        uint32_t bytes_disponibles = stick->tamanio - direccion_local;
+        uint32_t bytes_a_leer = bytes_restantes < bytes_disponibles ? bytes_restantes : bytes_disponibles;
+
+        if (!solicitar_lectura_a_stick(stick, direccion_local, bytes_a_leer, (char *)destino + desplazamiento_buffer)) {
+            return false;
+        }
+
+        log_debug(log_km, "Lectura MS <%d> - Dir. global <%u> - Dir. local <%u> - Bytes <%u>", stick->id, direccion_actual, direccion_local, bytes_a_leer);
+
+        direccion_actual += bytes_a_leer;
+        desplazamiento_buffer += bytes_a_leer;
+        bytes_restantes -= bytes_a_leer;
+    }
+
+    return true;
+}
+
+bool solicitar_escritura_a_stick(t_memory_stick *stick, uint32_t direccion_local, const void *contenido, uint32_t cantidad_bytes){
+    t_paquete *pedido = crear_paquete(SOLICITUD_ESCRITURA);
+    agregar_a_paquete(pedido, &direccion_local, sizeof(uint32_t));
+    agregar_a_paquete(pedido, &cantidad_bytes, sizeof(uint32_t));
+    agregar_a_paquete(pedido, (void *)contenido, cantidad_bytes);
+    enviar_paquete_send_all(pedido, stick->socket);
+    eliminar_paquete(pedido);
+
+    op_code respuesta;
+    int recibidos = recv(stick->socket, &respuesta, sizeof(respuesta), MSG_WAITALL);
+
+    if (recibidos != sizeof(respuesta)) {
+        log_error(log_km, "No se recibió respuesta del MS <%d>", stick->id);
+        return false;
+    }
+
+    if (respuesta != ESCRITURA_OK) {
+        log_error(log_km, "El MS <%d> rechazó la escritura", stick->id);
+        return false;
+    }
+
+    return true;
+}
+
+bool escribir_en_memory_sticks(uint32_t direccion_fisica, const void *contenido, uint32_t cantidad_bytes){
+    uint32_t direccion_actual = direccion_fisica;
+    uint32_t bytes_restantes = cantidad_bytes;
+    uint32_t desplazamiento_buffer = 0;
+
+    while (bytes_restantes > 0) {
+        t_memory_stick *stick = encontrar_stick_por_base_del_segmento(direccion_actual);
+        if (stick == NULL) {
+            log_error(log_km, "No existe MS para la dirección física <%u>", direccion_actual);
+            return false;
+        }
+
+        uint32_t direccion_local = direccion_actual - stick->inicio;
+        uint32_t espacio_disponible = stick->tamanio - direccion_local;
+        uint32_t bytes_a_escribir = bytes_restantes < espacio_disponible ? bytes_restantes : espacio_disponible;
+
+        if (!solicitar_escritura_a_stick(stick, direccion_local, (const char *)contenido + desplazamiento_buffer, bytes_a_escribir)) {
+            return false;
+        }
+
+        log_debug(log_km, "Escritura MS <%d> - Dir. global <%u> - Dir. local <%u> - Bytes <%u>", stick->id, direccion_actual, direccion_local, bytes_a_escribir);
+
+        direccion_actual += bytes_a_escribir;
+        desplazamiento_buffer += bytes_a_escribir;
+        bytes_restantes -= bytes_a_escribir;
     }
 
     return true;
@@ -1518,25 +1470,12 @@ t_segmento* iniciar_creacion_segmento(pid_t pid, int id_segmento, uint32_t taman
 
 }
 
-void escribir_segmento_en_ms(t_segmento* segmento_restaurado, void* contenido){
-    
-    t_memory_stick* stick = encontrar_stick_por_base_del_segmento(segmento_restaurado->base);
+bool escribir_segmento_en_ms(t_segmento* segmento_restaurado, const void* contenido){
+    if (segmento_restaurado == NULL || contenido == NULL) {
+        return false;
+    }
 
-    uint32_t base_segmento_en_stick = segmento_restaurado->base - stick->inicio;
-    uint32_t direccion_fisica = base_segmento_en_stick;
-    
-    t_paquete* paquete_solicitud_escritura = crear_paquete(SOLICITUD_ESCRITURA);
-
-    uint32_t cantidad_bytes = sizeof(contenido);
-
-    agregar_a_paquete(paquete_solicitud_escritura, &direccion_fisica,sizeof(direccion_fisica));
-    agregar_a_paquete(paquete_solicitud_escritura, &cantidad_bytes,sizeof(uint32_t));
-    agregar_a_paquete(paquete_solicitud_escritura, contenido, cantidad_bytes);
-    
-    enviar_paquete_send_all(paquete_solicitud_escritura,socket_memory_stick);
-
-    eliminar_paquete(paquete_solicitud_escritura);
-
+    return escribir_en_memory_sticks(segmento_restaurado->base, contenido, segmento_restaurado->limite);
 }
 
 char* obtener_contenido_bloque_swap(uint32_t bloque_swap){

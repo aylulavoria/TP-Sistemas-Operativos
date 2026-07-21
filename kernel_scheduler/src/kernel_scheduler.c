@@ -250,6 +250,11 @@ void* handle_km(void* arg) {
                 sem_post(&sem_confirmacion_escritura);
                 break;
             }
+            case ERROR_ESCRITURA: {
+                log_error(log_ks, "Kernel Memory informó un error de escritura");
+                sem_post(&sem_confirmacion_escritura);
+                break;
+            }
             case COMPACTACION_OK: {
                 log_debug(log_ks, "KM confirmo COMPACTACION_OK");
                 compactacion_exitosa = true;
