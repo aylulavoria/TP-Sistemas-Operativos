@@ -202,7 +202,7 @@ void* handle_km(void* arg) {
                 
                 if (!lectura_valida) {
                     log_error(log_ms, "Lectura fuera de rango");
-                    op_code error_lectura = ERROR_ESCRITURA;
+                    op_code error_lectura = ERROR_LECTURA;
                     send(socket_km, &error_lectura, sizeof(error_lectura), 0);
 
                     list_destroy_and_destroy_elements(solicitud_lectura, free);
@@ -224,7 +224,8 @@ void* handle_km(void* arg) {
                 send(socket_km, buffer_temp, cantidad_bytes,0);
 
                 log_info(log_ms, "## Lectura de %d bytes", cantidad_bytes);
-            list_destroy_and_destroy_elements(solicitud_lectura, free);
+                free(buffer_temp);
+                list_destroy_and_destroy_elements(solicitud_lectura, free);
             }
             break;
             
@@ -296,7 +297,7 @@ void* handle_cpu(void* arg) {
                 
                 if (!lectura_valida) {
                     log_error(log_ms, "handle_cpu CPU FD %d: Lectura fuera de rango", socket_cpu);
-                    op_code error_lectura = ERROR_ESCRITURA;
+                    op_code error_lectura = ERROR_LECTURA;
                     send(socket_cpu, &error_lectura, sizeof(error_lectura), 0);
 
                     list_destroy_and_destroy_elements(solicitud_lectura, free);
@@ -314,6 +315,7 @@ void* handle_cpu(void* arg) {
                 send(socket_cpu, buffer_temp, cantidad_bytes,0);
 
                 log_info(log_ms, "## Lectura de %d bytes", cantidad_bytes);
+                free(buffer_temp);
                 list_destroy_and_destroy_elements(solicitud_lectura, free);
             }
             break;
