@@ -135,7 +135,8 @@ t_segmento* iniciar_creacion_segmento(pid_t pid, int id_segmento, uint32_t taman
 uint32_t enviar_segmento_a_swap(pid_t pid, t_segmento* segmento, char* contenido);
 uint32_t obtener_bloque_libre_swap();
 
-void iniciar_compactacion(int socket_ks);
+bool mover_segmento(t_segmento* segmento, uint32_t base_nueva);
+bool iniciar_compactacion(void);
 void liberar_espacio_en_memoria(t_segmento* segmento);
 void agregar_espacio_libre_de_stick(uint32_t inicio_nuevo_stick, uint32_t tamanio_nuevo_stick);
 

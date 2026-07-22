@@ -1112,7 +1112,46 @@ t_segmento* elegir_algoritmo(char *pid_string, int id_segmento, uint32_t tamanio
     return nuevo_segmento;
 }
 
-void iniciar_compactacion(int socket_ks)
+bool mover_segmento(t_segmento* segmento, uint32_t base_nueva)
+{
+    uint32_t base_vieja = segmento->base;
+    uint32_t tamanio_segmento = segmento->limite;
+    void* contenido = malloc(tamanio_segmento);
+
+    if (contenido == NULL)
+    {
+        log_error(log_km,
+                  "No se pudo reservar memoria para mover el segmento <%d>",
+                  segmento->id_segmento);
+        return false;
+    }
+
+    if (!leer_de_memory_sticks(base_vieja, tamanio_segmento, contenido))
+    {
+        log_error(log_km,
+                  "No se pudo leer el segmento <%d> desde la base <%u>",
+                  segmento->id_segmento,
+                  base_vieja);
+        free(contenido);
+        return false;
+    }
+
+    if (!escribir_en_memory_sticks(base_nueva, contenido, tamanio_segmento))
+    {
+        log_error(log_km,
+                  "No se pudo escribir el segmento <%d> en la base <%u>",
+                  segmento->id_segmento,
+                  base_nueva);
+        free(contenido);
+        return false;
+    }
+
+    segmento->base = base_nueva;
+    free(contenido);
+    return true;
+}
+
+bool iniciar_compactacion(void)
 {
     segmentos_para_compactar = obtener_todos_los_segmentos();
 
@@ -1125,28 +1164,24 @@ void iniciar_compactacion(int socket_ks)
 
         t_segmento *segmento = list_get(segmentos_para_compactar, i);
 
-        uint32_t base_vieja = segmento->base;
         uint32_t base_nueva = proxima_base_libre;
         uint32_t tamanio_segmento = segmento->limite;
 
-        if (base_vieja != base_nueva)
+        if (segmento->base != base_nueva)
         {
             log_debug(log_km,
                       "Compactando segmento <%d>: base vieja <%d> - base nueva <%d> - tamaño <%d>",
                       segmento->id_segmento,
-                      base_vieja,
+                      segmento->base,
                       base_nueva,
                       tamanio_segmento);
 
-            /*
-             * TODO: CAMNIAR REALMENTE LA MEMORIA EN MEMORY STICK
-             * Acá después hay q que mover los bytes reales:
-             * leer desde base_vieja
-             * escribir en base_nueva
-             *
-             *
-             */
-            segmento->base = base_nueva;
+            if (!mover_segmento(segmento, base_nueva))
+            {
+                list_destroy(segmentos_para_compactar);
+                segmentos_para_compactar = NULL;
+                return false;
+            }
         }
 
         proxima_base_libre += tamanio_segmento;
@@ -1154,13 +1189,16 @@ void iniciar_compactacion(int socket_ks)
 
     reconstruir_huecos_despues_de_compactar(proxima_base_libre);
 
+    log_debug(log_km,
+              "Aplicando retardo de compactación de <%d> ms",
+              config_km.compaction_delay);
+    usleep(config_km.compaction_delay * 1000);
+
     list_destroy(segmentos_para_compactar);
+    segmentos_para_compactar = NULL;
 
     log_debug(log_km, "## Fin de compactación");
-
-    op_code compactacion_ok = COMPACTACION_OK;
-    send(socket_ks, &compactacion_ok,sizeof(compactacion_ok),0);
-
+    return true;
 }
 
 bool comparar_segmentos_por_base(void *a, void *b)
@@ -1577,7 +1615,18 @@ t_segmento* iniciar_creacion_segmento(pid_t pid, int id_segmento, uint32_t taman
 
                         printf("COMPACTANDOOOO");
 
-                        iniciar_compactacion(socket_ks);
+                        bool compactacion_exitosa = iniciar_compactacion();
+
+                        op_code respuesta_compactacion = compactacion_exitosa
+                            ? COMPACTACION_OK
+                            : MEMORIA_CORRUPTA;
+                        send(socket_ks, &respuesta_compactacion, sizeof(respuesta_compactacion), 0);
+
+                        if (!compactacion_exitosa)
+                        {
+                            log_error(log_km, "La compactación falló; la memoria puede haber quedado inconsistente");
+                            return NULL;
+                        }
 
                         printf("ELEGIMOS ALGORITMO");
 
