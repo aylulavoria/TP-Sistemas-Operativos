@@ -130,6 +130,7 @@ void inicializar_ks(int argc, char *argv[]) {
     sem_init(&sem_compactacion_ok, 0, 0);
     sem_init(&sem_solicitud_mem_free, 0, 0);
     sem_init(&sem_desuspension_proceso, 0, 0);
+    sem_init(&sem_cpus_desalojadas, 0, 0);
     // Se aloca una única vez el buffer para las respuestas de creación de segmento
     buffer_respuesta_creacion_segmento = malloc(64);
 
@@ -207,6 +208,10 @@ void* handle_km(void* arg) {
                 log_error(log_ks, "El servidor Kernel Memory se desconectó. Terminando hilo.");
                 return NULL;
             case MEMORIA_CORRUPTA:
+                // Puede haber un MEM_ALLOC esperando la respuesta de compactacion.
+                // Se lo despierta antes del BSOD para que libere sus mutexes.
+                compactacion_exitosa = false;
+                sem_post(&sem_compactacion_ok);
                 ejecutar_bsod();
                 return NULL;
             case LECTURA_OK: {
@@ -545,6 +550,7 @@ void liberar_recursos() {
     sem_destroy(&sem_compactacion_ok);
     sem_destroy(&sem_solicitud_mem_free);
     sem_destroy(&sem_desuspension_proceso);
+    sem_destroy(&sem_cpus_desalojadas);
     free(conexion_km_ptr);
     liberar_planificador();
     free(buffer_global_contenido_km);

@@ -32,6 +32,11 @@ void *handle_cpu(void *arg)
 
         switch (codigo_operacion)
         {
+        case CPUS_DESALOJADAS:
+            log_debug(log_ks, "CPU <%d> confirmo el desalojo por compactacion", cpu->cpu_id);
+            sem_post(&sem_cpus_desalojadas);
+            break;
+
         case SYSCALL_INIT_PROC:
             t_list *paquete_init_proc = recibir_paquete(cpu->socket_cpu);
             char *path = (char*)list_get(paquete_init_proc, 0);
@@ -287,86 +292,113 @@ void *handle_cpu(void *arg)
                 break; 
             } 
             else if (strcmp(buffer_respuesta_creacion_segmento, "DESALOJAR_CPU") == 0) {
-               
-                log_info(log_ks, "## Inicio de compactación");
-                pthread_mutex_lock(&mutex_lista_cpu_conectadas);
-                
-                t_list* cola_auxiliar_ready = list_create();
-                t_list* procesos_exec_desalojados = list_create();
-                int procesos_movidos = 0;
+                log_info(log_ks, "## Inicio de compactacion");
 
-                // 1. MOVER PROCESOS DE COLA READY A UNA COLA AUXILIAR 
-                for (int i = 0; i < cantidad_niveles; i++) {
-                    pthread_mutex_lock(&array_colas_ready[i].mutex);
-                    while (!list_is_empty(array_colas_ready[i].cola)) {
-                        sem_wait(&sem_procesos_ready); 
-                        t_proceso_pcb* proceso = list_remove(array_colas_ready[i].cola, 0);
-                        list_add(cola_auxiliar_ready, proceso);
-                        procesos_movidos++;
-                    }
-                    pthread_mutex_unlock(&array_colas_ready[i].mutex);
+                pthread_mutex_lock(&mutex_lista_cpu_conectadas);
+
+                t_list* cpus_desalojadas = list_create();
+                t_list* procesos_desalojados = list_create();
+
+                // No permitir que una confirmacion vieja satisfaga esta compactacion.
+                while (sem_trywait(&sem_cpus_desalojadas) == 0) {
                 }
-                log_debug(log_ks, "Compactación: Movidos %d procesos de READY a cola auxiliar.", procesos_movidos);
-                
-                // 2. DESALOJAR PROCESOS EN EJECUCIÓN Y GUARDARLOS EN OTRA LISTA AUXILIAR
+
+                // La CPU que pidio MEM_ALLOC ya esta detenida esperando esta respuesta.
+                // Solo se interrumpe a las demas CPU que realmente estan ejecutando.
                 for (int i = 0; i < list_size(lista_cpu_conectadas); i++) {
                     t_cpu* cpu_a_desalojar = list_get(lista_cpu_conectadas, i);
-                    pid_t pid_a_desalojar = cpu_a_desalojar->pid_actual; 
 
-                    cpu_a_desalojar->estado = CPU_LIBRE;
-                    cpu_a_desalojar->pid_actual = -1;
-                    
-                    if (pid_a_desalojar != -1) {
-                        pthread_mutex_lock(&mutex_cola_exec);
-                        t_proceso_pcb* proceso_desalojado = remover_proceso_por_pid(cola_exec, pid_a_desalojar);
-                        pthread_mutex_unlock(&mutex_cola_exec);
+                    if (cpu_a_desalojar == cpu ||
+                        cpu_a_desalojar->estado != CPU_OCUPADA ||
+                        cpu_a_desalojar->pid_actual == -1) {
+                        continue;
+                    }
 
-                        if (proceso_desalojado != NULL) {
-                            list_add(procesos_exec_desalojados, proceso_desalojado);
-                        }
-                        send(cpu_a_desalojar->socket_cpu, &(op_code){INTERRUPCION_DESALOJO}, sizeof(op_code), 0);
+                    op_code interrupcion = DISPARO_COMPACTACION;
+                    if (send(cpu_a_desalojar->socket_cpu, &interrupcion, sizeof(op_code), 0) <= 0) {
+                        log_error(log_ks, "No se pudo desalojar la CPU <%d> para compactar", cpu_a_desalojar->cpu_id);
+                        continue;
+                    }
+
+                    list_add(cpus_desalojadas, cpu_a_desalojar);
+                }
+
+                // Esta es la barrera: KM no puede compactar hasta que cada CPU
+                // haya devuelto su contexto y confirmado el desalojo.
+                int cantidad_cpus_a_esperar = list_size(cpus_desalojadas);
+                for (int i = 0; i < cantidad_cpus_a_esperar; i++) {
+                    sem_wait(&sem_cpus_desalojadas);
+                }
+
+                // Recién con las CPU detenidas se actualizan las colas del Scheduler.
+                for (int i = 0; i < cantidad_cpus_a_esperar; i++) {
+                    t_cpu* cpu_desalojada = list_get(cpus_desalojadas, i);
+                    pid_t pid_desalojado = cpu_desalojada->pid_actual;
+
+                    pthread_mutex_lock(&mutex_cola_exec);
+                    t_proceso_pcb* proceso_desalojado = remover_proceso_por_pid(cola_exec, pid_desalojado);
+                    pthread_mutex_unlock(&mutex_cola_exec);
+
+                    if (proceso_desalojado != NULL) {
+                        cancelar_hilo_quantum_si_existe(proceso_desalojado, "COMPACTACION");
+                        list_add(procesos_desalojados, proceso_desalojado);
+                    } else {
+                        log_warning(log_ks, "No se encontro el PID <%d> en EXEC al compactar", pid_desalojado);
                     }
                 }
 
-                // 3. MOVER PROCESOS DE LAS COLAS AUXILIARES A LAS COLAS DE READY (AL INICIO)
-                // Primero los que estaban en EXEC
-                log_debug(log_ks, "Compactación: Restaurando %d procesos de EXEC a las colas de READY.", list_size(procesos_exec_desalojados));
-                while(!list_is_empty(procesos_exec_desalojados)) {
-                    t_proceso_pcb* proceso_a_restaurar = list_remove(procesos_exec_desalojados, 0);
+                compactacion_exitosa = false;
+                op_code desalojo_ok = DESALOJAR_CPU_OK;
+                bool aviso_enviado = send(conexion_km, &desalojo_ok, sizeof(op_code), 0) > 0;
+
+                if (aviso_enviado) {
+                    sem_wait(&sem_compactacion_ok);
+                }
+
+                bool fallo_compactacion = !aviso_enviado || !compactacion_exitosa;
+                bool creacion_exitosa = false;
+
+                // COMPACTACION_OK no implica que el segmento ya exista. Se espera
+                // tambien la respuesta final de la creacion solicitada por MEM_ALLOC.
+                if (!fallo_compactacion) {
+                    sem_wait(&sem_creacion_segmento);
+                    creacion_exitosa = strcmp(buffer_respuesta_creacion_segmento,
+                                               "CREACION_DE_SEGMENTO_OK") == 0;
+                }
+
+                // Los procesos desalojados vuelven al inicio de READY una sola vez.
+                while (!list_is_empty(procesos_desalojados)) {
+                    t_proceso_pcb* proceso_a_restaurar = list_remove(procesos_desalojados, 0);
                     agregar_proceso_a_ready_al_inicio(proceso_a_restaurar);
                 }
-                list_destroy(procesos_exec_desalojados);
 
-                // Luego los que ya estaban en READY
-                log_debug(log_ks, "Compactación: Restaurando %d procesos de READY a sus colas.", list_size(cola_auxiliar_ready));
-                while(!list_is_empty(cola_auxiliar_ready)) {
-                    t_proceso_pcb* proceso_a_restaurar = list_remove(cola_auxiliar_ready, 0);
-                    agregar_proceso_a_ready_al_inicio(proceso_a_restaurar);
-                }
-                list_destroy(cola_auxiliar_ready);
-                
-                send(conexion_km, &(op_code){DESALOJAR_CPU_OK}, sizeof(op_code), 0);
-                sem_wait(&sem_compactacion_ok);
-                
-                if (!compactacion_exitosa) {
-                    log_error(log_ks, "LA COMPACTACION FALLO");
-                     pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
-                     pthread_mutex_unlock(&mutex_mem_alloc);
-                    break;
+                for (int i = 0; i < cantidad_cpus_a_esperar; i++) {
+                    t_cpu* cpu_desalojada = list_get(cpus_desalojadas, i);
+                    cpu_desalojada->estado = CPU_LIBRE;
+                    cpu_desalojada->pid_actual = -1;
                 }
 
-                log_info(log_ks, "## Fin de compactación");
+                if (!creacion_exitosa) {
+                    cpu->estado = CPU_LIBRE;
+                    cpu->pid_actual = -1;
+                }
 
-                desuspender_procesos();
-                 
-                // Restaurar el proceso original a ready
-                cpu->estado = CPU_OCUPADA;
-                cpu->pid_actual = pid;
-                
+                pthread_cond_broadcast(&cond_lista_cpu_conectadas);
                 pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
-                pthread_cond_signal(&cond_lista_cpu_conectadas);
 
-                enviar_proceso_a_cpu(cpu->socket_cpu, pid);
+                list_destroy(procesos_desalojados);
+                list_destroy(cpus_desalojadas);
+
+                if (creacion_exitosa) {
+                    log_info(log_ks, "## Fin de compactacion");
+                    desuspender_procesos();
+                    enviar_proceso_a_cpu(cpu->socket_cpu, pid);
+                } else if (!fallo_compactacion) {
+                    log_error(log_ks, "LA CREACION DE SEGMENTO FALLO (EL PROCESO FUE ASESINADO)");
+                    finalizar_proceso_bloqueado_por_error_memoria(pid);
+                } else {
+                    log_error(log_ks, "LA COMPACTACION FALLO");
+                }
                 
             } else {
                 // Caso de fallo en la creación del segmento (proceso asesinado)
@@ -625,6 +657,8 @@ const char *operacion_to_string(op_code operacion)
         return "INTERRUPCION_FIN_QUANTUM";
     case INTERRUPCION_DESALOJO:
         return "INTERRUPCION_DESALOJO";
+    case CPUS_DESALOJADAS:
+        return "CPUS_DESALOJADAS";
     case SYSCALL_MUTEX_CREATE:
         return "SYSCALL_MUTEX_CREATE";
     case SYSCALL_MUTEX_LOCK:

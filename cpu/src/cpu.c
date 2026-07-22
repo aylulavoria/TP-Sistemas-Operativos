@@ -13,6 +13,23 @@ t_instruccion instruccion_actual = {0};
 bool error_fatal = false;
 bool syscall_exit_ejecutada = false;
 uint32_t tam_max_segmentos = 0; 
+bool desalojo_por_compactacion = false; //confirmacion para KS
+
+static void confirmar_desalojo_por_compactacion(void)
+{
+    op_code confirmacion = CPUS_DESALOJADAS;
+
+    if (send(conexion_ks, &confirmacion, sizeof(op_code), 0) <= 0)
+    {
+        log_error(log_cpu, "No se pudo confirmar el desalojo por compactacion al Kernel Scheduler");
+    }
+    else
+    {
+        log_debug(log_cpu, "Desalojo por compactacion confirmado al Kernel Scheduler");
+    }
+
+    desalojo_por_compactacion = false;
+}
 
 int main(int argc, char *argv[]){
     cpu.sticks_conectados = list_create();
@@ -74,7 +91,12 @@ int main(int argc, char *argv[]){
                 log_debug(log_cpu, "MAIN: pushing context");
 
                 if(!syscall_exit_ejecutada){
-                push_contexto();
+                    push_contexto();
+
+                    if (desalojo_por_compactacion)
+                    {
+                        confirmar_desalojo_por_compactacion();
+                    }
                 }
                 syscall_exit_ejecutada = false;
                 
@@ -99,6 +121,11 @@ int main(int argc, char *argv[]){
                 //Si el Kernel Scheduler envia una interrupcion en el mismo momento que la CPU ejecuta una SYSCALL, 
                 //la interrupcion queda en el buffer y por lo tanto se lee en esta etapa, pero ya no tiene relevanica
                 log_debug(log_cpu, "Se recibio una Interrupcion fuera del ciclo de instruccion, se desestima.");
+                break;
+
+            case DISPARO_COMPACTACION:
+                // Ya esta fuera del ciclo y no tiene un contexto pendiente de devolucion.
+                confirmar_desalojo_por_compactacion();
                 break;
 
             default: 
@@ -529,6 +556,16 @@ bool check_interrupt(){
     }
 
     op_code codigo_operacion = recibir_operacion_DONT_WAIT(conexion_ks, log_cpu);
+
+    // La compactacion detiene el ciclo para devolver el contexto antes de confirmar.
+    if (codigo_operacion == DISPARO_COMPACTACION)
+    {
+        desalojo_por_compactacion = true;
+
+        log_info(log_cpu, "## Interrupcion por compactacion recibida");
+
+        return true;
+    }
 
     if(codigo_operacion == INTERRUPCION_DESALOJO || codigo_operacion == INTERRUPCION_FIN_QUANTUM){
         //TODO ver si hay que leer algo mas o realizar alguna accion.

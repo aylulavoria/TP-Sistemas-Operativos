@@ -1610,7 +1610,13 @@ t_segmento* iniciar_creacion_segmento(pid_t pid, int id_segmento, uint32_t taman
                         op_code desalojo_ok;
                         printf("PRINTF2 ESPERO OKAY DE DESALOJAR CPUS");
                         
-                        recv(socket_ks, &desalojo_ok, sizeof(desalojo_ok), 0);
+                        int bytes_desalojo = recv(socket_ks, &desalojo_ok, sizeof(op_code), MSG_WAITALL);
+
+                        if (bytes_desalojo != (int)sizeof(op_code) || desalojo_ok != DESALOJAR_CPU_OK)
+                        {
+                            log_error(log_km, "No se recibio DESALOJAR_CPU_OK; se cancela la compactacion");
+                            return NULL;
+                        }
                         // 2. Compactar memoria despues de confirmacion de desalojo
 
                         printf("COMPACTANDOOOO");

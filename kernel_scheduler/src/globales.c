@@ -72,6 +72,7 @@ sem_t sem_confirmacion_escritura;
 sem_t sem_compactacion_ok;
 sem_t sem_desuspension_proceso;
 sem_t sem_solicitud_mem_free;
+sem_t sem_cpus_desalojadas;
 bool compactacion_exitosa;
 bool desuspension_exitosa;
 bool mem_free_exitoso;

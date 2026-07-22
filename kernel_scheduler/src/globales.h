@@ -139,6 +139,7 @@ extern sem_t sem_confirmacion_escritura;
 extern sem_t sem_compactacion_ok;
 extern sem_t sem_desuspension_proceso;
 extern sem_t sem_solicitud_mem_free;
+extern sem_t sem_cpus_desalojadas; // MEM_ALLOC espera la confirmacion de cada CPU desalojada.
 extern bool bsod_activo;
 extern bool compactacion_exitosa;
 extern bool desuspension_exitosa;
