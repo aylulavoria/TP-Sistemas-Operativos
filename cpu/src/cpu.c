@@ -216,13 +216,7 @@ int inicializacion_y_pasos_iniciales(int argc, char* argv[]){
 
     status = send(conexion_km, &handshake_cpu, sizeof(op_code), 0) != -1 ? status : -1;
     status = send(conexion_km, &id_cpu, sizeof(int), 0) != -1 ? status : -1;
-
-    status = send(conexion_ms, &handshake_cpu, sizeof(op_code), 0) != -1 ? status : -1;
-    status = send(conexion_ms, &id_cpu, sizeof(int), 0) != -1 ? status : -1;
-    int tamanio_ms = -1;
-    int puerto_ms = -1;
-    status = recv(conexion_ms, &tamanio_ms, sizeof(int), 0) != -1 ? status : -1;
-    status = recv(conexion_ms, &puerto_ms, sizeof(int), 0) != -1 ? status : -1;
+1;
 
 
     if(status == -1){
@@ -230,13 +224,6 @@ int inicializacion_y_pasos_iniciales(int argc, char* argv[]){
         return -1;
     }
 
-    t_memory_stick* primer_memory_stick = malloc(sizeof(t_memory_stick));
-    primer_memory_stick->id = 0;
-    primer_memory_stick->inicio = 0;
-    primer_memory_stick->socket = conexion_ms;
-    primer_memory_stick->tamanio = (uint32_t) tamanio_ms;
-    primer_memory_stick->puerto = puerto_ms;
-    list_add(cpu.sticks_conectados, primer_memory_stick);
     log_debug(log_cpu, "Conexion la primera Memory Stick establecida");
 
     log_debug(log_cpu, "INICIALIZACIÓN FINALIZADA EXITOSAMENTE");

@@ -118,11 +118,6 @@ void* handle_connections(void *arg){
                     log_error(log_ms, "No se pudo recibir la ID de la CPU");
                     break;
                 }
-                int puerto_int = atoi(puerto);
-
-                send(client_fd, &tamanio_int, sizeof(int),0);
-                send(client_fd, &puerto_int, sizeof(int),0);
-
                 log_info(log_ms, "## CPU %d Conectada", cpu_id);
                 pthread_t hilo_cpu;
 				pthread_create(&hilo_cpu, NULL, handle_cpu, (void*)socket_cliente);
