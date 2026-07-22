@@ -804,7 +804,7 @@ bool integrar_tabla_memory_sticks(t_list* paquete_contexto, int nodo_inicial){
         
         op_code handshake_cpu = HANDSHAKE_CPU;
 
-        int conexion_ms_nuevo = conectar_modulo(ip_memory_stick, ip_memory_stick, "Memory Stick");
+        int conexion_ms_nuevo = conectar_modulo(ip_memory_stick, puerto_str_ms, "Memory Stick");
         free(puerto_str_ms);
 
         status = send(conexion_ms_nuevo, &handshake_cpu, sizeof(op_code), 0) != -1 ? status : -1;
