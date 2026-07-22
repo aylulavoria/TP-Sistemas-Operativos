@@ -392,9 +392,8 @@ void execute(){
     break;
     case SET:
         ejecutar_set(instruccion_actual.params[1], instruccion_actual.params[2]);
-        void* cpu_reg = string_to_registro(instruccion_actual.params[1]);
-    
-        if (cpu_reg != cpu.pc) {
+
+        if (strcmp(instruccion_actual.params[1], "PC") != 0) {
             cpu.pc++;
         }
 
@@ -595,6 +594,7 @@ void * string_to_registro(char* s){
     if (strcmp(s, "EDX") == 0) return &cpu.edx;
     if (strcmp(s, "SI") == 0) return &cpu.si;
     if (strcmp(s, "DI") == 0) return &cpu.di;
+    if (strcmp(s, "PC") == 0) return &cpu.pc;
 
     return NULL;
 }
