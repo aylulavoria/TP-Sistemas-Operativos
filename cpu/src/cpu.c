@@ -196,7 +196,6 @@ int inicializacion_y_pasos_iniciales(int argc, char* argv[]){
     //Conexiones con modulos
     conexion_ks = conectar_modulo(env.ip_ks, env.puerto_ks, "Kernel Scheduler");
     conexion_km = conectar_modulo(env.ip_km, env.puerto_km, "Kernel Memory");
-    int conexion_ms = conectar_modulo(env.ip_ms, env.puerto_ms, "Memory Stick");
 
     if(conexion_ks == -1 || conexion_km == -1){
         log_error(log_cpu, "NO FUE POSIBLE CONECTARSE CON TODOS LOS MODULOS");
@@ -216,8 +215,6 @@ int inicializacion_y_pasos_iniciales(int argc, char* argv[]){
 
     status = send(conexion_km, &handshake_cpu, sizeof(op_code), 0) != -1 ? status : -1;
     status = send(conexion_km, &id_cpu, sizeof(int), 0) != -1 ? status : -1;
-1;
-
 
     if(status == -1){
         log_error(log_cpu, "Alguna de las conexiones no pudo ser establecida...");
@@ -778,9 +775,13 @@ bool integrar_tabla_memory_sticks(t_list* paquete_contexto, int nodo_inicial){
 
     int cant_sticks_previamente_conectados = list_size(cpu.sticks_conectados);
 
+    log_debug(log_cpu, "Ya hay %d Sticks conectados.", cant_sticks_previamente_conectados);
+
     for( int i = cant_sticks_previamente_conectados; i < cantidad_de_sticks; i++){
 
         t_memory_stick* nuevo_memory_stick = (t_memory_stick*)list_remove(paquete_contexto, nodo_inicial + 1 + cant_sticks_previamente_conectados); 
+
+        log_debug(log_cpu, "integrando el stick: id: %d, inicio: %u, puerto: %d, tamanio: %u", nuevo_memory_stick->id, nuevo_memory_stick->inicio, nuevo_memory_stick->puerto, nuevo_memory_stick->tamanio);
 
         int puerto_del_ms = nuevo_memory_stick->puerto;
         char * puerto_str_ms = string_itoa(puerto_del_ms);

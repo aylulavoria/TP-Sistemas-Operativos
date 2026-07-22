@@ -93,9 +93,11 @@ int dma_escribir_memoria(uint32_t dir_fisica, uint32_t bytes_a_escribir, uint8_t
             return ERROR;
         }
 
+
         uint32_t base_en_stick = puntero_direccion - stick->inicio;
         uint32_t bytes_a_escribir_en_stick = MIN(stick->tamanio - base_en_stick, bytes_restantes);
-
+        
+        log_debug(log_cpu, "Escribiendo %u byte, en la direccion %u local del MS, del MS id: %d",bytes_a_escribir_en_stick, base_en_stick,stick->id);
         
         bool exito = solicitar_escritura_a_stick(stick, base_en_stick, bytes_a_escribir_en_stick, buffer + offset_bytes_escritos);
         
@@ -107,6 +109,8 @@ int dma_escribir_memoria(uint32_t dir_fisica, uint32_t bytes_a_escribir, uint8_t
         bytes_restantes -= bytes_a_escribir_en_stick;
         offset_bytes_escritos += bytes_a_escribir_en_stick; 
         puntero_direccion += bytes_a_escribir_en_stick;
+
+        log_debug(log_cpu, "Bytes restantes: %d", bytes_restantes);
     }
 
     return 0;
