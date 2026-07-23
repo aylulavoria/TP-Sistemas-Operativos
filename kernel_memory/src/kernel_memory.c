@@ -8,6 +8,7 @@ int contador_sticks = 0;
 static t_list *segmentos_para_compactar = NULL;
 static pthread_mutex_t mutex_sticks = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t mutex_operaciones_sticks = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t mutex_socket_swap = PTHREAD_MUTEX_INITIALIZER;
 
 int main(int argc, char *argv[])
 {
@@ -1518,10 +1519,13 @@ bool escribir_en_memory_sticks(uint32_t direccion_fisica, const void *contenido,
 
 uint32_t enviar_segmento_a_swap(pid_t pid, t_segmento* segmento, char* contenido){
     
+    pthread_mutex_lock(&mutex_socket_swap);
+
     uint32_t bloque_libre = obtener_bloque_libre_swap();
 
     if(bloque_libre == -1){
         log_error(log_km,"NO hay bloques libres en SWAP para el PID %d", pid);
+        pthread_mutex_unlock(&mutex_socket_swap);
         return -1;
     }
     
@@ -1530,8 +1534,8 @@ uint32_t enviar_segmento_a_swap(pid_t pid, t_segmento* segmento, char* contenido
 
     t_paquete* segmento_a_guardar = crear_paquete(GUARDAR_SEGMENTO);
     agregar_a_paquete(segmento_a_guardar, &bloque_libre, sizeof(uint32_t));
-    //agregar_a_paquete(segmento_a_guardar, contenido,sizeof(contenido));
-    agregar_a_paquete(segmento_a_guardar, contenido,limite); //TODO: PENSAR porque contenido pasa mal el tamaño -->?
+    agregar_a_paquete(segmento_a_guardar, &limite, sizeof(uint32_t));
+    agregar_a_paquete(segmento_a_guardar, contenido, limite);
 
     enviar_paquete_send_all(segmento_a_guardar,socket_swap);
     eliminar_paquete(segmento_a_guardar);
@@ -1542,9 +1546,11 @@ uint32_t enviar_segmento_a_swap(pid_t pid, t_segmento* segmento, char* contenido
     if(bytes_recibidos <= 0 || confirmacion != ESCRITURA_OK){
         log_error(log_km, "Error al escribir el bloque %d en SWAP", bloque_libre);
         bitarray_clean_bit(bitmap_bloques, bloque_libre);
+        pthread_mutex_unlock(&mutex_socket_swap);
         return -1;
     }
 
+    pthread_mutex_unlock(&mutex_socket_swap);
     return bloque_libre;
 }
 
@@ -1676,13 +1682,25 @@ char* obtener_contenido_bloque_swap(uint32_t bloque_swap){
     
     op_code obtener_contenido_bloque = OBTENER_CONTENIDO_BLOQUE;
 
+    pthread_mutex_lock(&mutex_socket_swap);
+
     send(socket_swap, &obtener_contenido_bloque, sizeof(obtener_contenido_bloque),0);
     send(socket_swap, &bloque_swap, sizeof(bloque_swap), 0);
         
     t_list* paquete_bloque_swap = recibir_paquete(socket_swap);
+
+    if (paquete_bloque_swap == NULL || list_is_empty(paquete_bloque_swap)) {
+        if (paquete_bloque_swap != NULL) {
+            list_destroy(paquete_bloque_swap);
+        }
+        pthread_mutex_unlock(&mutex_socket_swap);
+        return NULL;
+    }
+
     char* contenido = (char*)list_get(paquete_bloque_swap,0);
 
     list_destroy(paquete_bloque_swap);
+    pthread_mutex_unlock(&mutex_socket_swap);
 
     return contenido;
 

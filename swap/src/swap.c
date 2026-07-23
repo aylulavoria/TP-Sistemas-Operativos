@@ -87,11 +87,33 @@ int main(int argc, char* argv[]) {
             case GUARDAR_SEGMENTO:
             {
                 t_list* segmento_recibido = recibir_paquete(conexion_kernel_memory);
-                uint32_t numero_bloque = *(uint32_t*)list_get(segmento_recibido,0);
-                
-                char* contenido = (char*)list_get(segmento_recibido,1);
 
-                escribir_en_archivo_swap(numero_bloque, contenido, block_size);
+                if (segmento_recibido == NULL || list_size(segmento_recibido) < 3) {
+                    log_error(log_swap, "Paquete incompleto al guardar un segmento");
+                    op_code confirmacion = ERROR_ESCRITURA;
+                    send(conexion_kernel_memory, &confirmacion, sizeof(op_code), 0);
+                    if (segmento_recibido != NULL) {
+                        list_destroy_and_destroy_elements(segmento_recibido, free);
+                    }
+                    break;
+                }
+
+                uint32_t numero_bloque = *(uint32_t*)list_get(segmento_recibido,0);
+                uint32_t tamanio = *(uint32_t*)list_get(segmento_recibido,1);
+                char* contenido = (char*)list_get(segmento_recibido,2);
+
+                if (tamanio > (uint32_t)block_size) {
+                    log_error(log_swap,
+                              "El segmento de %u bytes no entra en un bloque de %d bytes",
+                              tamanio,
+                              block_size);
+                    op_code confirmacion = ERROR_ESCRITURA;
+                    send(conexion_kernel_memory, &confirmacion, sizeof(op_code), 0);
+                    list_destroy_and_destroy_elements(segmento_recibido, free);
+                    break;
+                }
+
+                escribir_en_archivo_swap(numero_bloque, contenido, tamanio, block_size);
 
                 log_info(log_swap, "## Escritura del bloque: %u", numero_bloque);
 
@@ -116,9 +138,11 @@ int main(int argc, char* argv[]) {
     }
 }
 
-void escribir_en_archivo_swap(uint32_t numero_bloque, char* contenido, int block_size){
+void escribir_en_archivo_swap(uint32_t numero_bloque, char* contenido, uint32_t tamanio, int block_size){
     int desplazamiento = numero_bloque * block_size;
-    memcpy(espacio_swap_mmap + desplazamiento, contenido, block_size);
+
+    memset(espacio_swap_mmap + desplazamiento, 0, block_size);
+    memcpy(espacio_swap_mmap + desplazamiento, contenido, tamanio);
     msync(espacio_swap_mmap + desplazamiento, block_size, MS_SYNC);
 
 }
