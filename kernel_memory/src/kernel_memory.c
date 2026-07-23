@@ -1677,6 +1677,7 @@ char* obtener_contenido_bloque_swap(uint32_t bloque_swap){
     op_code obtener_contenido_bloque = OBTENER_CONTENIDO_BLOQUE;
 
     send(socket_swap, &obtener_contenido_bloque, sizeof(obtener_contenido_bloque),0);
+    send(socket_swap, &bloque_swap, sizeof(bloque_swap), 0);
         
     t_list* paquete_bloque_swap = recibir_paquete(socket_swap);
     char* contenido = (char*)list_get(paquete_bloque_swap,0);
