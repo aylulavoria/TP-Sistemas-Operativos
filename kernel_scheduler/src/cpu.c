@@ -230,6 +230,8 @@ void *handle_cpu(void *arg)
                 break;
             }
 
+            cancelar_hilo_quantum_si_existe(proceso, "SYSCALL_STDIN");
+
             pthread_mutex_lock(&mutex_cola_block);
             cambiar_estado_proceso(proceso, BLOCK);
             pid = proceso->pid;
