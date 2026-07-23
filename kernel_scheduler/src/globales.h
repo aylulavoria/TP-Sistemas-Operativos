@@ -34,6 +34,10 @@ typedef struct t_proceso_pcb {
     pthread_t id_hilo_quantum;
     bool tiene_hilo_quantum;
     time_t tiempo_en_suspension;
+    bool tiene_stdin_pendiente;
+    uint32_t direccion_logica_stdin;
+    uint32_t tamanio_stdin;
+    void* contenido_stdin;
 } t_proceso_pcb;
 typedef struct
 {
@@ -66,7 +70,7 @@ typedef struct
 {
     pid_t pid;
     uint32_t tamanio;
-    uint32_t direccion_fisica;
+    uint32_t direccion_logica;
 } t_peticion_stdin;
 
 // Declaraciones de variables globales - Planificación

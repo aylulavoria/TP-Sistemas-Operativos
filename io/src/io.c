@@ -112,7 +112,7 @@ void handle_io_stdin() {
         }
         pid_t pid = *(int*)list_get(paquete_stdin, 0);
         uint32_t tamanio = *(uint32_t*)list_get(paquete_stdin, 1);
-        uint32_t direccion_fisica = *(uint32_t*)list_get(paquete_stdin, 2);
+        uint32_t direccion_logica = *(uint32_t*)list_get(paquete_stdin, 2);
         list_destroy_and_destroy_elements(paquete_stdin, free);
 
 
@@ -121,7 +121,7 @@ void handle_io_stdin() {
         char* contenido_stdin = leer_y_validar_contenido(tamanio);
         log_info(log_io, "## PID: %d - Fin de IO", pid);  
 
-        enviar_fin_io_stdin(pid, direccion_fisica, contenido_stdin);
+        enviar_fin_io_stdin(pid, direccion_logica, tamanio, contenido_stdin);
         free(contenido_stdin);
     }  
 
@@ -182,11 +182,12 @@ void enviar_fin_io(pid_t pid) {
     return;
 }
 
-void enviar_fin_io_stdin(pid_t pid, uint32_t direccion_fisica, char* contenido) {
+void enviar_fin_io_stdin(pid_t pid, uint32_t direccion_logica, uint32_t tamanio, const void* contenido) {
     t_paquete* paquete_fin_io = crear_paquete(FIN_IO_STDIN);
     agregar_a_paquete(paquete_fin_io, &pid, sizeof(int));
-    agregar_a_paquete(paquete_fin_io, &direccion_fisica, sizeof(uint32_t));
-    agregar_a_paquete(paquete_fin_io, contenido, strlen(contenido) + 1);
+    agregar_a_paquete(paquete_fin_io, &direccion_logica, sizeof(uint32_t));
+    agregar_a_paquete(paquete_fin_io, &tamanio, sizeof(uint32_t));
+    agregar_a_paquete(paquete_fin_io, (void*)contenido, tamanio);
     enviar_paquete_send_all(paquete_fin_io, conexion_ks);
     eliminar_paquete(paquete_fin_io);   
 

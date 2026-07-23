@@ -102,6 +102,7 @@ extern t_config_km config_km;
 
 // FUNCIONES
 bool acceso_valido_en_segmentos(pid_t pid, uint32_t direccion_fisica, uint32_t cantidad_bytes);
+bool traducir_direccion_logica(pid_t pid, uint32_t direccion_logica, uint32_t cantidad_bytes, uint32_t* direccion_fisica);
 
 t_memory_stick* encontrar_stick_por_base_del_segmento(uint32_t base_segmento);
 

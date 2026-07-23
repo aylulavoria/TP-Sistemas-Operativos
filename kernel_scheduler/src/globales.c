@@ -304,15 +304,50 @@ void desuspender_procesos() {
 
         log_info(log_ks, "Intentando desuspender proceso PID <%d> con prioridad <%d>", proceso->pid, proceso->prioridad);
 
+        pthread_mutex_lock(&mutex_solicitud_km);
         op_code op = DESUSPENDER_PROCESO;
         send(conexion_km, &op, sizeof(op_code), 0);
         send(conexion_km, &(proceso->pid), sizeof(pid_t), 0);
 
         sem_wait(&sem_desuspension_proceso);
+        bool proceso_desuspendido = desuspension_exitosa;
+        pthread_mutex_unlock(&mutex_solicitud_km);
 
-        if (desuspension_exitosa) {
+        if (proceso_desuspendido) {
             proceso = list_remove(cola_susp_ready, 0);
-            log_info(log_ks, "Proceso PID <%d> desuspendido exitosamente. Moviendo a READY.", proceso->pid);
+            log_info(log_ks, "Proceso PID <%d> desuspendido exitosamente.", proceso->pid);
+
+            if (proceso->tiene_stdin_pendiente) {
+                bool escritura_ok = solicitar_escritura_a_km(
+                    conexion_km,
+                    proceso->pid,
+                    proceso->direccion_logica_stdin,
+                    proceso->contenido_stdin,
+                    proceso->tamanio_stdin);
+
+                if (!escritura_ok) {
+                    op_code operacion = FINALIZAR_PROCESO;
+                    send(conexion_km, &operacion, sizeof(operacion), 0);
+                    send(conexion_km, &proceso->pid, sizeof(proceso->pid), 0);
+
+                    free(proceso->contenido_stdin);
+                    proceso->contenido_stdin = NULL;
+                    proceso->tiene_stdin_pendiente = false;
+
+                    pthread_mutex_lock(&mutex_cola_exit);
+                    cambiar_estado_proceso(proceso, EXIT);
+                    list_add(cola_exit, proceso);
+                    pthread_mutex_unlock(&mutex_cola_exit);
+                    log_error(log_ks, "## (%d) finalizo por error al completar STDIN luego de desuspenderse", proceso->pid);
+                    continue;
+                }
+
+                free(proceso->contenido_stdin);
+                proceso->contenido_stdin = NULL;
+                proceso->tiene_stdin_pendiente = false;
+            }
+
+            log_info(log_ks, "Moviendo PID <%d> a READY.", proceso->pid);
             agregar_proceso_a_ready(proceso);
         } else {
             log_warning(log_ks, "No hay memoria suficiente para desuspender PID <%d>. Deteniendo proceso de desuspensión.", proceso->pid);

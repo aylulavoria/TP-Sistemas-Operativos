@@ -421,6 +421,10 @@ t_proceso_pcb* crear_pcb(pid_t pid, int prioridad) {
     pcb->tiene_hilo_quantum = false;
     pcb->id_hilo_quantum = 0;
     pcb->tiempo_en_suspension = 0;
+    pcb->tiene_stdin_pendiente = false;
+    pcb->direccion_logica_stdin = 0;
+    pcb->tamanio_stdin = 0;
+    pcb->contenido_stdin = NULL;
  
     log_info(log_ks, "## (%d) Se crea el proceso - Estado: NEW", pid);
 
@@ -448,7 +452,7 @@ void cambiar_estado_proceso(t_proceso_pcb *proceso, t_estado_proceso estado_sigu
     return;
 }
 
-char* solicitar_contenido_a_km(int socket_km, pid_t pid, uint32_t direccion_fisica, uint32_t tamanio){  
+char* solicitar_contenido_a_km(int socket_km, pid_t pid, uint32_t direccion_logica, uint32_t tamanio){
     // Se bloquea para asegurar que solo una solicitud a KM que requiera respuesta esté en curso.
     pthread_mutex_lock(&mutex_solicitud_km);
 
@@ -459,7 +463,7 @@ char* solicitar_contenido_a_km(int socket_km, pid_t pid, uint32_t direccion_fisi
     op_code codigo_operacion = STDOUT_LECTURA;
     t_paquete *paquete_contexto = crear_paquete(codigo_operacion);
     agregar_a_paquete(paquete_contexto, &pid, sizeof(pid_t));
-    agregar_a_paquete(paquete_contexto, &direccion_fisica, sizeof(uint32_t));
+    agregar_a_paquete(paquete_contexto, &direccion_logica, sizeof(uint32_t));
     agregar_a_paquete(paquete_contexto, &tamanio, sizeof(uint32_t));
     enviar_paquete_send_all(paquete_contexto, socket_km);
     eliminar_paquete(paquete_contexto);
@@ -496,17 +500,18 @@ enviar_paquete_send_all(paquete_mem_free, socket_km);
 eliminar_paquete(paquete_mem_free);
 }
 
-bool solicitar_escritura_a_km(int socket_km, pid_t pid, uint32_t direccion_fisica, char* contenido)  {
+bool solicitar_escritura_a_km(int socket_km, pid_t pid, uint32_t direccion_logica, const void* contenido, uint32_t cantidad_bytes)  {
+    pthread_mutex_lock(&mutex_solicitud_km);
+
     op_code codigo_operacion = STDIN_ESCRITURA;   
-    int cantidad_bytes = strlen(contenido);  
     escritura_memoria_exitosa = false;
 
     t_paquete *paquete_escritura = crear_paquete(codigo_operacion);
 
     agregar_a_paquete(paquete_escritura, &pid, sizeof(int));
-    agregar_a_paquete(paquete_escritura, &direccion_fisica, sizeof(uint32_t));
-    agregar_a_paquete(paquete_escritura, &cantidad_bytes, sizeof(int));
-    agregar_a_paquete(paquete_escritura, contenido, cantidad_bytes + 1);
+    agregar_a_paquete(paquete_escritura, &direccion_logica, sizeof(uint32_t));
+    agregar_a_paquete(paquete_escritura, &cantidad_bytes, sizeof(uint32_t));
+    agregar_a_paquete(paquete_escritura, (void*)contenido, cantidad_bytes);
 
     enviar_paquete_send_all(paquete_escritura, socket_km);
     
@@ -514,7 +519,10 @@ bool solicitar_escritura_a_km(int socket_km, pid_t pid, uint32_t direccion_fisic
 
     sem_wait(&sem_confirmacion_escritura);
 
-    return escritura_memoria_exitosa;
+    bool resultado = escritura_memoria_exitosa;
+    pthread_mutex_unlock(&mutex_solicitud_km);
+
+    return resultado;
 }
 
 void liberar_recursos() {   

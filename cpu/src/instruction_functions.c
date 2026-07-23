@@ -300,16 +300,11 @@ void ejecutar_stdout(char* reg_direccion, char* reg_tamanio) {
     uint32_t direccion_logica = get_registro_value(reg_size_dire, cpu_reg_direcc);
     uint32_t tamanio = get_registro_value(reg_size_tam, cpu_reg_tamanio);
 
-    //NOTA: cambie DL por DF, faltaba traducir
-
-    uint32_t direccion_fisica = mmu_traducir_direccion(direccion_logica, tamanio);
-
-
-    //TODO: TIENE QUE AVISAR SEG_FAULT A KS? SI LA DF NO ES VALIDA
-
     t_paquete* paquete = crear_paquete(SYSCALL_STDOUT);
     
-    agregar_a_paquete(paquete, &direccion_fisica, sizeof(uint32_t));
+    // Para las IO el Scheduler conserva la direccion logica. Kernel Memory
+    // la traducira al atender la operacion con la tabla de segmentos vigente.
+    agregar_a_paquete(paquete, &direccion_logica, sizeof(uint32_t));
     agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));
 
     enviar_paquete_send_all(paquete, conexion_ks);
@@ -437,15 +432,11 @@ void ejecutar_stdin(char* reg_direccion, char* reg_tamanio) {
     uint32_t direccion_logica = get_registro_value(reg_size_dire, cpu_reg_direcc);
     uint32_t tamanio = get_registro_value(reg_size_tam, cpu_reg_tamanio);
     
-    //NOTA: cambie DL por DF, faltaba traducir
-
-    uint32_t direccion_fisica = mmu_traducir_direccion(direccion_logica, tamanio);
-
-
-    //TODO: TIENE QUE AVISAR SEG_FAULT A KS? SI LA DF NO ES VALIDA
     t_paquete* paquete = crear_paquete(SYSCALL_STDIN);
     
-    agregar_a_paquete(paquete, &direccion_fisica, sizeof(uint32_t));
+    // La direccion se mantiene logica durante toda la IO para que no quede
+    // obsoleta si el proceso se suspende y cambia la base de sus segmentos.
+    agregar_a_paquete(paquete, &direccion_logica, sizeof(uint32_t));
     agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));
 
     enviar_paquete_send_all(paquete, conexion_ks);

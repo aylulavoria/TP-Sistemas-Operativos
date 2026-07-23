@@ -169,7 +169,7 @@ void *handle_cpu(void *arg)
         case SYSCALL_STDOUT: {
             t_list *paquete_stdout = recibir_paquete(cpu->socket_cpu);
             pid_t pid;
-            uint32_t direccion_fisica = *(uint32_t *)list_get(paquete_stdout, 0);
+            uint32_t direccion_logica = *(uint32_t *)list_get(paquete_stdout, 0);
             uint32_t tamanio = *(uint32_t *)list_get(paquete_stdout, 1);
             list_destroy_and_destroy_elements(paquete_stdout, free);
 
@@ -201,7 +201,7 @@ void *handle_cpu(void *arg)
             pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
             log_debug(log_ks, "## CPU ID<%d> liberada.", cpu->cpu_id);
 
-            char *contenido = solicitar_contenido_a_km(conexion_km, proceso->pid, direccion_fisica, tamanio);
+            char *contenido = solicitar_contenido_a_km(conexion_km, proceso->pid, direccion_logica, tamanio);
 
             if (contenido == NULL) {
                 finalizar_proceso_bloqueado_por_error_memoria(pid);
@@ -215,7 +215,7 @@ void *handle_cpu(void *arg)
             t_list *paquete_stdin = recibir_paquete(cpu->socket_cpu);
 
             pid_t pid;
-            uint32_t direccion_fisica = *(uint32_t *)list_get(paquete_stdin, 0);
+            uint32_t direccion_logica = *(uint32_t *)list_get(paquete_stdin, 0);
             uint32_t tamanio = *(uint32_t *)list_get(paquete_stdin, 1);
             
             list_destroy_and_destroy_elements(paquete_stdin, free);
@@ -247,7 +247,7 @@ void *handle_cpu(void *arg)
             pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
             log_debug(log_ks, "## CPU ID<%d> liberada.", cpu->cpu_id);
 
-            enviar_proceso_a_io_stdin(pid, tamanio, direccion_fisica);
+            enviar_proceso_a_io_stdin(pid, tamanio, direccion_logica);
 
             break;
         }
@@ -712,11 +712,11 @@ void enviar_proceso_a_io_stdout(pid_t pid, char *contenido)
     return;
 }
 
-void enviar_proceso_a_io_stdin(pid_t pid, uint32_t tamanio, uint32_t direccion_fisica) {
+void enviar_proceso_a_io_stdin(pid_t pid, uint32_t tamanio, uint32_t direccion_logica) {
     t_peticion_stdin *peticion = malloc(sizeof(t_peticion_stdin));
     peticion->pid = pid;
     peticion->tamanio = tamanio;
-    peticion->direccion_fisica = direccion_fisica; 
+    peticion->direccion_logica = direccion_logica;
 
     pthread_mutex_lock(&mutex_stdin);
     list_add(cola_espera_stdin, peticion);

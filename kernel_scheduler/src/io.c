@@ -124,7 +124,7 @@ void handle_io_stdin(t_io *io) {
         t_paquete *paquete_stdin = crear_paquete(SOLICITUD_IO_STDIN);
         agregar_a_paquete(paquete_stdin, &peticion->pid, sizeof(int));
         agregar_a_paquete(paquete_stdin, &peticion->tamanio, sizeof(uint32_t));
-        agregar_a_paquete(paquete_stdin, &peticion->direccion_fisica, sizeof(uint32_t));
+        agregar_a_paquete(paquete_stdin, &peticion->direccion_logica, sizeof(uint32_t));
         enviar_paquete_send_all(paquete_stdin, io->socket_io);
         eliminar_paquete(paquete_stdin);
 
@@ -246,6 +246,71 @@ void finalizar_proceso_bloqueado_por_error_memoria(pid_t pid) {
     log_error(log_ks, "## (%d) finalizó por error de acceso a memoria", pid);
 }
 
+static void enviar_proceso_a_exit_por_error_memoria(t_proceso_pcb* proceso) {
+    op_code operacion = FINALIZAR_PROCESO;
+    send(conexion_km, &operacion, sizeof(operacion), 0);
+    send(conexion_km, &proceso->pid, sizeof(proceso->pid), 0);
+
+    free(proceso->contenido_stdin);
+    proceso->contenido_stdin = NULL;
+    proceso->tiene_stdin_pendiente = false;
+
+    pthread_mutex_lock(&mutex_cola_exit);
+    cambiar_estado_proceso(proceso, EXIT);
+    list_add(cola_exit, proceso);
+    pthread_mutex_unlock(&mutex_cola_exit);
+
+    log_error(log_ks, "## (%d) finalizo por error de acceso a memoria", proceso->pid);
+}
+
+void finalizar_stdin(pid_t pid, uint32_t direccion_logica, uint32_t tamanio, const void* contenido) {
+    pthread_mutex_lock(&mutex_cola_block);
+    t_proceso_pcb *proceso = remover_proceso_por_pid(cola_block, pid);
+    pthread_mutex_unlock(&mutex_cola_block);
+
+    if (proceso != NULL) {
+        bool escritura_ok = solicitar_escritura_a_km(
+            conexion_km, pid, direccion_logica, contenido, tamanio);
+
+        if (escritura_ok) {
+            agregar_proceso_a_ready(proceso);
+            log_info(log_ks, "## (%d) finalizo IO y pasa a READY", pid);
+        } else {
+            enviar_proceso_a_exit_por_error_memoria(proceso);
+        }
+        return;
+    }
+
+    pthread_mutex_lock(&mutex_cola_susp_block);
+    proceso = remover_proceso_por_pid(cola_susp_block, pid);
+    pthread_mutex_unlock(&mutex_cola_susp_block);
+
+    if (proceso != NULL) {
+        proceso->contenido_stdin = malloc(tamanio);
+        if (proceso->contenido_stdin == NULL) {
+            enviar_proceso_a_exit_por_error_memoria(proceso);
+            return;
+        }
+
+        memcpy(proceso->contenido_stdin, contenido, tamanio);
+        proceso->direccion_logica_stdin = direccion_logica;
+        proceso->tamanio_stdin = tamanio;
+        proceso->tiene_stdin_pendiente = true;
+
+        pthread_mutex_lock(&mutex_cola_susp_ready);
+        cambiar_estado_proceso(proceso, SUSP_READY);
+        list_add(cola_susp_ready, proceso);
+        pthread_cond_signal(&cond_cola_susp_ready);
+        pthread_mutex_unlock(&mutex_cola_susp_ready);
+
+        log_info(log_ks, "## (%d) finalizo STDIN y conserva la escritura hasta desuspenderse", pid);
+        desuspender_procesos();
+        return;
+    }
+
+    log_error(log_ks, "No se encontro el proceso %d al finalizar STDIN", pid);
+}
+
 // Esta función espera la respuesta del módulo IO y se encarga de liberar la interfaz.
 // Retorna 'true' si el ciclo debe continuar, o 'false' si la IO se desconectó y el hilo debe morir.
 bool esperar_y_procesar_respuesta_io(t_io* io, pid_t pid_esperado) {
@@ -276,16 +341,12 @@ bool esperar_y_procesar_respuesta_io(t_io* io, pid_t pid_esperado) {
                 return false;
             }
             pid_t pid_recibido = *(pid_t*)list_get(paquete_fin_io_stdin, 0);
-            uint32_t direccion_fisica = *(uint32_t*)list_get(paquete_fin_io_stdin, 1);
-            char* contenido = (char*)list_get(paquete_fin_io_stdin, 2);
+            uint32_t direccion_logica = *(uint32_t*)list_get(paquete_fin_io_stdin, 1);
+            uint32_t tamanio = *(uint32_t*)list_get(paquete_fin_io_stdin, 2);
+            void* contenido = list_get(paquete_fin_io_stdin, 3);
 
             if (pid_recibido == pid_esperado) {
-                bool escritura_ok = solicitar_escritura_a_km(conexion_km, pid_recibido, direccion_fisica, contenido);
-                if (escritura_ok) {
-                    finalizar_io(pid_recibido);
-                } else {
-                    finalizar_proceso_bloqueado_por_error_memoria(pid_recibido);
-                }
+                finalizar_stdin(pid_recibido, direccion_logica, tamanio, contenido);
             } else {
                 log_error(log_ks, "IO <%d> devolvió FIN_IO_STDIN para PID %d, pero se esperaba %d", io->io_id, pid_recibido, pid_esperado);
             }
