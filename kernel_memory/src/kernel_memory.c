@@ -1686,7 +1686,17 @@ char* obtener_contenido_bloque_swap(uint32_t bloque_swap){
 
     send(socket_swap, &obtener_contenido_bloque, sizeof(obtener_contenido_bloque),0);
     send(socket_swap, &bloque_swap, sizeof(bloque_swap), 0);
-        
+
+    op_code respuesta = recibir_operacion(socket_swap);
+    if (respuesta != LECTURA_OK) {
+        log_error(log_km,
+                  "Error al leer el bloque %u en SWAP. Respuesta recibida: %d",
+                  bloque_swap,
+                  respuesta);
+        pthread_mutex_unlock(&mutex_socket_swap);
+        return NULL;
+    }
+
     t_list* paquete_bloque_swap = recibir_paquete(socket_swap);
 
     if (paquete_bloque_swap == NULL || list_is_empty(paquete_bloque_swap)) {
