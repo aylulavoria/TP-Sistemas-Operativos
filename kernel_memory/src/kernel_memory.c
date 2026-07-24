@@ -232,11 +232,13 @@ void *handle_ks(void *arg)
             // por pedido del ks
             t_list *pedido_lectura = recibir_paquete(socket_ks); // esperamos (PID), dirFisica y tamaño a leer
             pid_t pid = *(pid_t *)list_get(pedido_lectura, 0);
-            uint32_t direccion_fisica = *(uint32_t*)list_get(pedido_lectura, 1);
+            uint32_t direccion_logica = *(uint32_t*)list_get(pedido_lectura, 1);
             uint32_t cantidad_bytes = *(uint32_t*)list_get(pedido_lectura, 2);
+            uint32_t direccion_fisica;
 
-            if(!acceso_valido_en_segmentos(pid,direccion_fisica,cantidad_bytes)){
-               log_error(log_km, "No es un segmento valido/el proceso no tiene acceso a este segmento");
+            if(!traducir_direccion_logica(pid, direccion_logica, cantidad_bytes, &direccion_fisica)){
+               log_error(log_km, "PID <%d>: direccion logica invalida <%u> para leer <%u> bytes",
+                         pid, direccion_logica, cantidad_bytes);
                op_code respuesta_lectura = ERROR_LECTURA;
                send(socket_ks, &respuesta_lectura, sizeof(respuesta_lectura), 0);
                list_destroy_and_destroy_elements(pedido_lectura, free);
@@ -274,13 +276,15 @@ void *handle_ks(void *arg)
         {                                                          // por pedido del ks TODO: CHEQUEAR CON TEAM SCHEDULER y chequear que gabi este mandando los pedidos de A UNO.
             t_list *pedido_escritura = recibir_paquete(socket_ks); // esperamos (PID), dirFisica y tamaño a ESCRIBIR
             pid_t pid = *(pid_t *)list_get(pedido_escritura, 0);
-            uint32_t direccion_fisica = *(uint32_t *)list_get(pedido_escritura, 1);
+            uint32_t direccion_logica = *(uint32_t *)list_get(pedido_escritura, 1);
             uint32_t cantidad_bytes = *(uint32_t *)list_get(pedido_escritura, 2); // estanusando uint para el tamanio (lpm)
-                                                                        //  e ok, es actualizar los tipos
+                                                                         //  e ok, es actualizar los tipos
             char *contenido_a_escribir = (char *)list_get(pedido_escritura, 3);
+            uint32_t direccion_fisica;
 
-            if(!acceso_valido_en_segmentos(pid,direccion_fisica,cantidad_bytes)){
-                log_error(log_km, "No es un segmento valido/el proceso no tiene acceso a este segmento");
+            if(!traducir_direccion_logica(pid, direccion_logica, cantidad_bytes, &direccion_fisica)){
+                log_error(log_km, "PID <%d>: direccion logica invalida <%u> para escribir <%u> bytes",
+                          pid, direccion_logica, cantidad_bytes);
                 op_code respuesta_escritura = ERROR_ESCRITURA;
                 send(socket_ks, &respuesta_escritura, sizeof(respuesta_escritura), 0);
                 list_destroy_and_destroy_elements(pedido_escritura, free);
@@ -1255,35 +1259,58 @@ uint32_t calcular_memoria_total()
     return memoria_total;
 }
 
-bool acceso_valido_en_segmentos(pid_t pid, uint32_t direccion_fisica, uint32_t cantidad_bytes)
+bool traducir_direccion_logica(pid_t pid, uint32_t direccion_logica, uint32_t cantidad_bytes, uint32_t* direccion_fisica)
 {
+    if (direccion_fisica == NULL || config_km.segment_max_size <= 0)
+    {
+        return false;
+    }
+
+    uint32_t id_segmento = direccion_logica / config_km.segment_max_size;
+    uint32_t desplazamiento = direccion_logica % config_km.segment_max_size;
 
     char *pid_str = string_itoa(pid);
-
     t_contextoEjec *contexto = dictionary_get(diccionario_contextos_ejecucion, pid_str);
     free(pid_str);
 
     if (contexto == NULL)
     {
+        log_error(log_km, "No existe el contexto del PID <%d>", pid);
         return false;
     }
+
+    t_segmento *segmento_buscado = NULL;
 
     for (int i = 0; i < list_size(contexto->tabla_segmentos); i++)
     {
         t_segmento *segmento = list_get(contexto->tabla_segmentos, i);
 
-        if (direccion_fisica >= segmento->base)
+        if (segmento->id_segmento == (int)id_segmento)
         {
-            uint32_t desplazamiento = direccion_fisica - segmento->base;
-
-            if (desplazamiento < segmento->limite && cantidad_bytes <= segmento->limite - desplazamiento)
-            {
-                return true;
-            }
+            segmento_buscado = segmento;
+            break;
         }
     }
 
-    return false;
+    if (segmento_buscado == NULL)
+    {
+        log_error(log_km,
+                  "PID <%d>: no existe el segmento <%u> para la direccion logica <%u>",
+                  pid, id_segmento, direccion_logica);
+        return false;
+    }
+
+    if (desplazamiento >= segmento_buscado->limite ||
+        cantidad_bytes > segmento_buscado->limite - desplazamiento)
+    {
+        log_error(log_km,
+                  "PID <%d>: acceso fuera del segmento <%u>. Desplazamiento: <%u>, bytes: <%u>, limite: <%u>",
+                  pid, id_segmento, desplazamiento, cantidad_bytes, segmento_buscado->limite);
+        return false;
+    }
+
+    *direccion_fisica = segmento_buscado->base + desplazamiento;
+    return true;
 }
 
 t_memory_stick* encontrar_stick_por_base_del_segmento(uint32_t base_segmento){
