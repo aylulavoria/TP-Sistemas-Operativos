@@ -305,7 +305,7 @@ void desuspender_procesos() {
         log_info(log_ks, "Intentando desuspender proceso PID <%d> con prioridad <%d>", proceso->pid, proceso->prioridad);
 
         pthread_mutex_lock(&mutex_solicitud_km);
-        op_code op = DESUSPENDER_PROCESO;
+        op_code op = _PROCESO;
         send(conexion_km, &op, sizeof(op_code), 0);
         send(conexion_km, &(proceso->pid), sizeof(pid_t), 0);
 

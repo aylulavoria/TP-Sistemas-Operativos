@@ -192,6 +192,13 @@ void* handle_connections(void* arg){
  return NULL;
 }
 
+static void* ejecutar_desuspension(void* arg)
+{
+    (void)arg;
+    desuspender_procesos();
+    return NULL;
+}
+
 void* handle_km(void* arg) {    
     int socket_km = *(int*)arg;
 
@@ -299,8 +306,22 @@ void* handle_km(void* arg) {
                 break;
             }
             case MEMORIA_DISPONIBLE: {
-                log_info(log_ks, "KM informó que se conectó un nuevo Memory Stick. Intentando desuspender procesos.");
-                desuspender_procesos();
+                log_info(log_ks, "Kernel Memory informó que hay memoria disponible. Intentando desuspender procesos.");
+
+                pthread_t hilo_desuspension;
+                int resultado = pthread_create(
+                    &hilo_desuspension,
+                    NULL,
+                    ejecutar_desuspension,
+                    NULL
+                );
+
+                if (resultado != 0) {
+                    log_error(log_ks, "No se pudo crear el hilo para intentar desuspender procesos");
+                    break;
+                }
+
+                pthread_detach(hilo_desuspension);
                 break;
             }
             default:
