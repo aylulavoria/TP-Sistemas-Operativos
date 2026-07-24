@@ -534,7 +534,8 @@ void *handle_ks(void *arg)
             free(pid_str);
             log_debug(log_km, "SE liberaron las estructuras del proceso PID %d", pid);
 
-            send(socket_ks, MEMORIA_DISPONIBLE, sizeof(op_code),0);
+            op_code memoria_disponible = MEMORIA_DISPONIBLE;
+            send(socket_ks, &memoria_disponible, sizeof(op_code), 0);
         }
 
             break;
