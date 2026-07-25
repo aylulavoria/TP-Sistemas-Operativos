@@ -33,6 +33,8 @@ typedef struct t_proceso_pcb {
     char* nombre_mutex;
     pthread_t id_hilo_quantum;
     bool tiene_hilo_quantum;
+    pthread_t id_hilo_timeout;
+    bool tiene_hilo_timeout;
     time_t tiempo_en_suspension;
     bool tiene_stdin_pendiente;
     uint32_t direccion_logica_stdin;
@@ -157,6 +159,7 @@ void chequear_desalojo(t_proceso_pcb* proceso_nuevo);
 t_proceso_pcb* remover_proceso_por_pid(t_list* cola, pid_t pid);
 t_proceso_pcb* buscar_proceso_por_id(pid_t pid, t_list* cola);
 void cancelar_hilo_quantum_si_existe(t_proceso_pcb* proceso, const char* motivo);
+void cancelar_hilo_timeout_si_existe(t_proceso_pcb* proceso, const char* motivo);
 
 void desuspender_procesos();
 #endif /* GLOBALES_H_ */

@@ -15,6 +15,7 @@ void* hilo_planificador_principal(void* arg);
 t_cpu* buscar_cpu_libre();
 void iniciar_hilo_quantum(t_proceso_pcb* proceso, int cpu_id);
 void cancelar_hilo_quantum_si_existe(t_proceso_pcb* proceso, const char* motivo);
+void cancelar_hilo_timeout_si_existe(t_proceso_pcb* proceso, const char* motivo);
 
 // Funciones de utilidad
 t_algoritmo_planificacion string_to_algoritmo(const char* algoritmo);

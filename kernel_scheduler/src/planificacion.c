@@ -17,6 +17,15 @@ void cancelar_hilo_quantum_si_existe(t_proceso_pcb* proceso, const char* motivo)
     }
 }
 
+void cancelar_hilo_timeout_si_existe(t_proceso_pcb* proceso, const char* motivo) {
+    if (proceso != NULL && proceso->tiene_hilo_timeout) {
+        // No es necesario hacer join, el hilo se cancelará en el usleep
+        pthread_cancel(proceso->id_hilo_timeout);
+        proceso->tiene_hilo_timeout = false;
+        log_debug(log_ks, "Hebra de timeout para PID<%d> cancelada. Motivo: %s.", proceso->pid, motivo);
+    }
+}
+
 /**
  * inicializar_planificador: Inicializa la estructura de colas ready según el algoritmo.
  * - FIFO/RR: 1 cola

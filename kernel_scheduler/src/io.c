@@ -183,7 +183,7 @@ void finalizar_io(pid_t pid) {
 
     //SI entra en este if entonces es que no es NULL porque estaba en la cola block y entonces lo paso a ready
     if (proceso != NULL) {
-        // Usar la nueva función productora genérica para agregar procesos a ready
+        cancelar_hilo_timeout_si_existe(proceso, "FIN_STDIN");
         agregar_proceso_a_ready(proceso);
         log_info(log_ks, "## (%d) finalizó IO y pasa a READY", pid);
         return;
@@ -269,6 +269,7 @@ void finalizar_stdin(pid_t pid, uint32_t direccion_logica, uint32_t tamanio, con
     pthread_mutex_unlock(&mutex_cola_block);
 
     if (proceso != NULL) {
+        cancelar_hilo_timeout_si_existe(proceso, "FIN_STDIN");
         bool escritura_ok = solicitar_escritura_a_km(
             conexion_km, pid, direccion_logica, contenido, tamanio);
 
