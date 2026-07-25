@@ -441,6 +441,8 @@ t_proceso_pcb* crear_pcb(pid_t pid, int prioridad) {
     pcb->quantum = 0; 
     pcb->tiene_hilo_quantum = false;
     pcb->id_hilo_quantum = 0;
+    pcb->tiene_hilo_timeout = false;
+    pcb->id_hilo_timeout = 0;
     pcb->tiempo_en_suspension = 0;
     pcb->tiene_stdin_pendiente = false;
     pcb->direccion_logica_stdin = 0;
@@ -611,12 +613,15 @@ t_proceso_pcb* remover_proceso_por_pid(t_list* cola, pid_t pid) {
     return NULL;
 }
 
-void iniciar_temporizador_timeout(pid_t pid) {    
-    pthread_t hilo_timeout;
+void iniciar_temporizador_timeout(t_proceso_pcb* proceso) {
+    if (proceso == NULL) return;
+
     pid_t *pid_ptr = malloc(sizeof(pid_t));
-    *pid_ptr = pid;
-    pthread_create(&hilo_timeout, NULL, temporizador_timeout, (void*)pid_ptr); 
-    pthread_detach(hilo_timeout); 
+    *pid_ptr = proceso->pid;
+
+    pthread_create(&proceso->id_hilo_timeout, NULL, temporizador_timeout, (void*)pid_ptr);
+    proceso->tiene_hilo_timeout = true;
+    pthread_detach(proceso->id_hilo_timeout);
 }
 
 void* temporizador_timeout(void* arg) {    

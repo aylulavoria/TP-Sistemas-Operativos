@@ -123,7 +123,6 @@ void *handle_cpu(void *arg)
         case SYSCALL_SLEEP: {
             t_list *paquete_sleep = recibir_paquete(cpu->socket_cpu);
             int tiempo_sleep = *(int *)list_get(paquete_sleep, 0);
-            printf("SOy un printf %d ", tiempo_sleep);
             list_destroy_and_destroy_elements(paquete_sleep, free);
 
             log_debug(log_ks,"REcibo paquete luego de SYSCALL_SLEEP");
@@ -150,7 +149,7 @@ void *handle_cpu(void *arg)
             list_add(cola_block, proceso);
             pthread_mutex_unlock(&mutex_cola_block);
 
-            iniciar_temporizador_timeout(cpu->pid_actual);
+            iniciar_temporizador_timeout(proceso);
 
             // Liberar la CPU
             pthread_mutex_lock(&mutex_lista_cpu_conectadas);
@@ -192,7 +191,7 @@ void *handle_cpu(void *arg)
             list_add(cola_block, proceso);
             pthread_mutex_unlock(&mutex_cola_block);
 
-            iniciar_temporizador_timeout(cpu->pid_actual);
+            iniciar_temporizador_timeout(proceso);
 
             pthread_mutex_lock(&mutex_lista_cpu_conectadas);
             cpu->estado = CPU_LIBRE;
@@ -238,7 +237,7 @@ void *handle_cpu(void *arg)
             list_add(cola_block, proceso);
             pthread_mutex_unlock(&mutex_cola_block);
 
-            iniciar_temporizador_timeout(cpu->pid_actual);
+            iniciar_temporizador_timeout(proceso);
 
             pthread_mutex_lock(&mutex_lista_cpu_conectadas);
             cpu->estado = CPU_LIBRE;
@@ -474,7 +473,7 @@ void *handle_cpu(void *arg)
                 actualizar_prioridad_proceso(mutex->pid_proceso, proceso->prioridad);
                 pthread_mutex_unlock(&mutex_lista_mutex);
 
-                iniciar_temporizador_timeout(cpu->pid_actual);
+                iniciar_temporizador_timeout(proceso);
 
                 log_debug(log_ks, "## (%d) - Intenta tomar Mutex '%s' y se bloquea.", pid, nombre_mutex);
 
@@ -520,6 +519,7 @@ void *handle_cpu(void *arg)
                     t_proceso_pcb* desbloqueado = list_remove(mutex->cola_procesos, 0);
                     mutex->pid_proceso = desbloqueado->pid;
                     log_info(log_ks, "## (%d) Toma el Mutex %s", desbloqueado->pid ,nombre_mutex);
+                    cancelar_hilo_timeout_si_existe(desbloqueado, "MUTEX_UNLOCK");
                     agregar_proceso_a_ready(desbloqueado);
                 } else {
                     mutex->estado = 0;
