@@ -186,7 +186,7 @@ bool ejecutar_mov_out(char* registro){
     uint32_t direccion_fisica = mmu_traducir_direccion(direccion_logica, sizeof(valor_a_escribir)); 
 
     if (direccion_fisica == ERROR) {
-        log_error(log_cpu, "MOV_IN - SEG_FAULT: Dirección lógica invalida (%u)", direccion_logica);
+        log_error(log_cpu, "MOV_OUT - SEG_FAULT: Dirección lógica invalida (%u)", direccion_logica);
         notificar_seg_fault_al_scheduler();
         return false;
     }

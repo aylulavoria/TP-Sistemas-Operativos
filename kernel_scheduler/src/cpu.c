@@ -575,6 +575,9 @@ void *handle_cpu(void *arg)
             }
 
             cancelar_hilo_quantum_si_existe(proceso, "SEG_FAULT");
+            op_code codigo_operacion = FINALIZAR_PROCESO;
+            send(conexion_km, &codigo_operacion, sizeof(op_code), 0);
+            send(conexion_km, &pid, sizeof(pid_t), 0);
             
             pthread_mutex_lock(&mutex_cola_exit);
             cambiar_estado_proceso(proceso, EXIT);
@@ -588,7 +591,7 @@ void *handle_cpu(void *arg)
             pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
 
             log_debug(log_ks, "CPU informa un SEG_FAULT, finaliza proceso %d ", pid);
-
+            log_info(log_ks, "## (%d) finalizó su ejecución con motivo de SEG_FAULT", pid);
             break;
         }
         case ERROR:
@@ -673,6 +676,8 @@ const char *operacion_to_string(op_code operacion)
         return "MEM_FREE";
     case SYSCALL_MEM_ALLOC:
         return "MEM_ALLOC";
+    case SEG_FAULT:
+        return "SEG_FAULT";
     default:
         return "DESCONOCIDO";
     }
