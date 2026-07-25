@@ -71,7 +71,10 @@ void inicializar_ks(int argc, char *argv[]) {
     
     // Obtener el algoritmo global y el flag de preemption
     algoritmo_global = string_to_algoritmo(algoritmo_planificacion);
-    queue_preemption = config_get_int_value(config, "QUEUE_PREEMPTION") != 0;
+    //queue_preemption = config_get_int_value(config, "QUEUE_PREEMPTION") != 0;
+    
+    char* valor_queue_preemption = config_get_string_value(config, "QUEUE_PREEMPTION");
+    queue_preemption = valor_queue_preemption != NULL && string_equals_ignore_case(valor_queue_preemption, "TRUE");
     
     // Obtener parámetros de planificación
     rr_quantum = config_get_int_value(config, "RR_QUANTUM");
