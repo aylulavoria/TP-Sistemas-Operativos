@@ -758,6 +758,7 @@ void actualizar_prioridad_proceso(pid_t pid_duenio, int prioridad_heredada) {
     t_proceso_pcb* proceso_duenio = NULL;
     int indice_cola_original = -1;
     bool encontrado_en_ready = false;
+    pthread_mutex_t* mutex_estado_actual = NULL;
 
     // 1. Buscar en colas READY
     for (int i = 0; i < cantidad_niveles; i++) {
@@ -775,23 +776,62 @@ void actualizar_prioridad_proceso(pid_t pid_duenio, int prioridad_heredada) {
     if (!encontrado_en_ready) {
         pthread_mutex_lock(&mutex_cola_exec);
         proceso_duenio = buscar_proceso_por_id(pid_duenio, cola_exec);
-        pthread_mutex_unlock(&mutex_cola_exec);
+        if (proceso_duenio != NULL) {
+            mutex_estado_actual = &mutex_cola_exec;
+        } else {
+            pthread_mutex_unlock(&mutex_cola_exec);
+        }
     }
 
-    // 3. Si no se encontró o la prioridad a heredar no es mayor (menor valor), no hacer nada.
+    // 3. El dueño también puede estar bloqueado (por ejemplo, ejecutando SLEEP).
+    if (proceso_duenio == NULL) {
+        pthread_mutex_lock(&mutex_cola_block);
+        proceso_duenio = buscar_proceso_por_id(pid_duenio, cola_block);
+        if (proceso_duenio != NULL) {
+            mutex_estado_actual = &mutex_cola_block;
+        } else {
+            pthread_mutex_unlock(&mutex_cola_block);
+        }
+    }
+
+    // 4. También puede haber sido suspendido mientras estaba bloqueado.
+    if (proceso_duenio == NULL) {
+        pthread_mutex_lock(&mutex_cola_susp_block);
+        proceso_duenio = buscar_proceso_por_id(pid_duenio, cola_susp_block);
+        if (proceso_duenio != NULL) {
+            mutex_estado_actual = &mutex_cola_susp_block;
+        } else {
+            pthread_mutex_unlock(&mutex_cola_susp_block);
+        }
+    }
+
+    // 5. O puede estar esperando en SUSP_READY.
+    if (proceso_duenio == NULL) {
+        pthread_mutex_lock(&mutex_cola_susp_ready);
+        proceso_duenio = buscar_proceso_por_id(pid_duenio, cola_susp_ready);
+        if (proceso_duenio != NULL) {
+            mutex_estado_actual = &mutex_cola_susp_ready;
+        } else {
+            pthread_mutex_unlock(&mutex_cola_susp_ready);
+        }
+    }
+
+    // 6. Si no se encontró o la prioridad a heredar no es mayor (menor valor), no hacer nada.
     if (proceso_duenio == NULL || prioridad_heredada >= proceso_duenio->prioridad) {
         if (encontrado_en_ready) {
             pthread_mutex_unlock(&array_colas_ready[indice_cola_original].mutex); // Liberar el lock que mantuvimos
+        } else if (mutex_estado_actual != NULL) {
+            pthread_mutex_unlock(mutex_estado_actual);
         }
         return;
     }
 
-    // 4. Actualizar prioridad
+    // 7. Actualizar prioridad
     int prioridad_anterior = proceso_duenio->prioridad;
     proceso_duenio->prioridad = prioridad_heredada;
     log_info(log_ks, "## %d Cambio de prioridad: %d - %d", proceso_duenio->pid, prioridad_anterior, proceso_duenio->prioridad);
 
-    // 5. Si estaba en READY, moverlo de cola (sin afectar el semáforo del planificador)
+    // 8. Si estaba en READY, moverlo de cola (sin afectar el semáforo del planificador)
     if (encontrado_en_ready) {
         t_proceso_pcb* pcb_removido = remover_proceso_por_pid(array_colas_ready[indice_cola_original].cola, pid_duenio);
         pthread_mutex_unlock(&array_colas_ready[indice_cola_original].mutex);
@@ -810,7 +850,9 @@ void actualizar_prioridad_proceso(pid_t pid_duenio, int prioridad_heredada) {
             log_debug(log_ks, "Proceso PID<%d> movido de cola READY %d a %d por herencia de prioridad.",
                       pcb_removido->pid, indice_cola_original, indice_cola_nueva);
         }
+    } else if (mutex_estado_actual != NULL) {
+        pthread_mutex_unlock(mutex_estado_actual);
     }
-    // Si estaba en EXEC, solo se actualizó la prioridad. Cuando vuelva a READY,
-    // la función agregar_proceso_a_ready() lo ubicará en la cola correcta.
+    // Si no estaba en READY, solo se actualizó la prioridad. Cuando vuelva a
+    // READY, agregar_proceso_a_ready() lo ubicará en la cola correspondiente.
 }
