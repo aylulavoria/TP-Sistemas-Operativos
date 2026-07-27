@@ -144,60 +144,60 @@ void* hilo_planificador_principal(void* arg)
             break;
         }
 
-        log_debug(log_ks, "Semáforo decrementado, buscando proceso en colas ready...");
+        // log_debug(log_ks, "Semáforo decrementado, buscando proceso en colas ready...");
 
-        // PASO 2: Buscar proceso respetando prioridad (FIFO sobre CMN)
-        t_proceso_pcb* proceso = NULL;
-        t_algoritmo_planificacion algoritmo_cola = FIFO;
-        int indice_cola_obtenida = -1;
+        // // PASO 2: Buscar proceso respetando prioridad (FIFO sobre CMN)
+        // // t_proceso_pcb* proceso = NULL;
+        // // t_algoritmo_planificacion algoritmo_cola = FIFO;
+        // // int indice_cola_obtenida = -1;
 
-        for (int i = 0; i < cantidad_niveles; i++) {
-            pthread_mutex_lock(&array_colas_ready[i].mutex);
+        // for (int i = 0; i < cantidad_niveles; i++) {
+        //     pthread_mutex_lock(&array_colas_ready[i].mutex);
 
-            if (!list_is_empty(array_colas_ready[i].cola)) {
-                proceso = list_remove(array_colas_ready[i].cola, 0);
-                algoritmo_cola = array_colas_ready[i].algoritmo;
-                indice_cola_obtenida = i;
+        //     if (!list_is_empty(array_colas_ready[i].cola)) {
+        //         proceso = list_remove(array_colas_ready[i].cola, 0);
+        //         algoritmo_cola = array_colas_ready[i].algoritmo;
+        //         indice_cola_obtenida = i;
                 
-                log_debug(log_ks, "Proceso PID<%d> extraído de cola nivel %d", 
-                         proceso->pid, i);
-            }
+        //         log_debug(log_ks, "Proceso PID<%d> extraído de cola nivel %d", 
+        //                  proceso->pid, i);
+        //     }
 
-            pthread_mutex_unlock(&array_colas_ready[i].mutex);
+        //     pthread_mutex_unlock(&array_colas_ready[i].mutex);
 
-            // Si encontramos un proceso, salimos del loop de búsqueda
-            if (proceso != NULL) {
-                break;
-            }
-        }
+        //     // Si encontramos un proceso, salimos del loop de búsqueda
+        //     if (proceso != NULL) {
+        //         break;
+        //     }
+        // }
 
-        // Validar que se extrajo un proceso
-        if (proceso == NULL) {
-            log_error(log_ks, "ERROR: sem_wait retornó pero no hay proceso en ninguna cola");
-            continue; // Reintentar
-        }
+        // // Validar que se extrajo un proceso
+        // if (proceso == NULL) {
+        //     log_error(log_ks, "ERROR: sem_wait retornó pero no hay proceso en ninguna cola");
+        //     continue; // Reintentar
+        // }
 
-        // PASO 3: Buscar CPU libre (IMPORTANTE: No mantener mutex de ready)
-        pthread_mutex_lock(&mutex_lista_cpu_conectadas);
-        //Terminar BSOD
-        t_cpu* cpu = NULL;
-        while (!bsod_activo && (cpu = buscar_cpu_libre()) == NULL) {
-            log_debug(log_ks, "Esperando por CPU libre para PID<%d>...", proceso->pid);
-            pthread_cond_wait(&cond_lista_cpu_conectadas, &mutex_lista_cpu_conectadas);
-        }
+        // // PASO 3: Buscar CPU libre (IMPORTANTE: No mantener mutex de ready)
+        // pthread_mutex_lock(&mutex_lista_cpu_conectadas);
+        // //Terminar BSOD
+        // t_cpu* cpu = NULL;
+        // while (!bsod_activo && (cpu = buscar_cpu_libre()) == NULL) {
+        //     log_debug(log_ks, "Esperando por CPU libre para PID<%d>...", proceso->pid);
+        //     pthread_cond_wait(&cond_lista_cpu_conectadas, &mutex_lista_cpu_conectadas);
+        // }
 
-        if (bsod_activo) {
-            pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+        // if (bsod_activo) {
+        //     pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
 
-            pthread_mutex_lock(&mutex_cola_exit);
-            cambiar_estado_proceso(proceso, EXIT);
-            list_add(cola_exit, proceso);
-            pthread_mutex_unlock(&mutex_cola_exit);
+        //     pthread_mutex_lock(&mutex_cola_exit);
+        //     cambiar_estado_proceso(proceso, EXIT);
+        //     list_add(cola_exit, proceso);
+        //     pthread_mutex_unlock(&mutex_cola_exit);
 
-            log_info(log_ks, "## (%d) finalizó su ejecución con motivo de BSOD", proceso->pid);
+        //     log_info(log_ks, "## (%d) finalizó su ejecución con motivo de BSOD", proceso->pid);
             
-            break;
-        }
+        //     break;
+        // }
 
         // cpu->estado = CPU_OCUPADA;
         // cpu->pid_actual = proceso->pid;
@@ -216,6 +216,83 @@ void* hilo_planificador_principal(void* arg)
 
         // log_info(log_ks, "Proceso PID<%d> enviado a CPU ID<%d>", 
         //         proceso->pid, cpu->cpu_id);
+        log_debug(log_ks, "Semáforo decrementado, esperando una CPU libre...");
+
+        /*
+        * Primero esperamos una CPU libre.
+        *
+        * El proceso todavía permanece en READY. De esta manera, si mientras
+        * esperamos llega otro proceso más prioritario, cuando la CPU se libere
+        * seleccionaremos nuevamente desde la cola de mayor prioridad.
+        */
+        pthread_mutex_lock(&mutex_lista_cpu_conectadas);
+
+        t_cpu* cpu = NULL;
+
+        while (!bsod_activo && (cpu = buscar_cpu_libre()) == NULL) {
+            log_debug(log_ks, "Esperando una CPU libre...");
+            pthread_cond_wait(
+                &cond_lista_cpu_conectadas,
+                &mutex_lista_cpu_conectadas
+            );
+        }
+
+        if (bsod_activo) {
+            pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+
+            /*
+            * El proceso nunca fue retirado de READY.
+            * finalizar_procesos_por_bsod() se encargará de moverlo a EXIT.
+            */
+            break;
+        }
+
+        /*
+        * Ya existe una CPU libre y mantenemos tomado
+        * mutex_lista_cpu_conectadas para reservarla.
+        *
+        * Ahora seleccionamos el proceso que sea más prioritario en este
+        * preciso momento.
+        */
+        t_proceso_pcb* proceso = NULL;
+        t_algoritmo_planificacion algoritmo_cola = FIFO;
+
+        for (int i = 0; i < cantidad_niveles; i++) {
+            pthread_mutex_lock(&array_colas_ready[i].mutex);
+
+            if (!list_is_empty(array_colas_ready[i].cola)) {
+                proceso = list_remove(array_colas_ready[i].cola, 0);
+                algoritmo_cola = array_colas_ready[i].algoritmo;
+
+                log_debug(
+                    log_ks,
+                    "Proceso PID<%d> extraído de cola nivel %d",
+                    proceso->pid,
+                    i
+                );
+            }
+
+            pthread_mutex_unlock(&array_colas_ready[i].mutex);
+
+            if (proceso != NULL) {
+                break;
+            }
+        }
+
+        if (proceso == NULL) {
+            /*
+            * No dejamos bloqueada la lista de CPUs ante una inconsistencia
+            * entre el semáforo y las colas.
+            */
+            pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+
+            log_error(
+                log_ks,
+                "sem_procesos_ready indicó un proceso, pero las colas READY están vacías"
+            );
+
+            continue;
+        }
 
         cpu->estado = CPU_OCUPADA;
         cpu->pid_actual = proceso->pid;
