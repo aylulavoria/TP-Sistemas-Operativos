@@ -190,23 +190,44 @@ void* hilo_planificador_principal(void* arg)
             break;
         }
 
+        // cpu->estado = CPU_OCUPADA;
+        // cpu->pid_actual = proceso->pid;
+        
+        // pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+
+        // log_debug(log_ks, "CPU ID<%d> asignada a PID<%d>", cpu->cpu_id, proceso->pid);
+
+        // // PASO 4: Enviar proceso a CPU y mover a EXEC
+        // enviar_proceso_a_cpu(cpu->socket_cpu, proceso->pid);
+
+        // pthread_mutex_lock(&mutex_cola_exec);
+        // cambiar_estado_proceso(proceso, EXEC);
+        // list_add(cola_exec, proceso);
+        // pthread_mutex_unlock(&mutex_cola_exec);
+
+        // log_info(log_ks, "Proceso PID<%d> enviado a CPU ID<%d>", 
+        //         proceso->pid, cpu->cpu_id);
+
         cpu->estado = CPU_OCUPADA;
         cpu->pid_actual = proceso->pid;
-        
-        pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
-
-        log_debug(log_ks, "CPU ID<%d> asignada a PID<%d>", cpu->cpu_id, proceso->pid);
-
-        // PASO 4: Enviar proceso a CPU y mover a EXEC
-        enviar_proceso_a_cpu(cpu->socket_cpu, proceso->pid);
 
         pthread_mutex_lock(&mutex_cola_exec);
+
         cambiar_estado_proceso(proceso, EXEC);
         list_add(cola_exec, proceso);
+
         pthread_mutex_unlock(&mutex_cola_exec);
 
-        log_info(log_ks, "Proceso PID<%d> enviado a CPU ID<%d>", 
-                proceso->pid, cpu->cpu_id);
+        /*
+        * mutex_lista_cpu_conectadas continúa tomado.
+        * Así una interrupción no puede adelantarse al envío
+        * de EJECUTAR_PROCESO + PID.
+        */
+        enviar_proceso_a_cpu(cpu->socket_cpu, proceso->pid);
+
+        pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+
+        log_info(log_ks, "Proceso PID<%d> enviado a CPU ID<%d>", proceso->pid, cpu->cpu_id);
 
         // PASO 5: Si es RR, iniciar el quantum
         if (algoritmo_cola == RR) {
@@ -299,70 +320,176 @@ t_algoritmo_planificacion string_to_algoritmo(const char* algoritmo)
  * controlar_quantum: Hilo que controla el tiempo de quantum.
  * Envía interrupción de fin de quantum cuando se agota el tiempo.
  */
+// void* controlar_quantum(void* arg)
+// {
+//     t_args_quantum* args = (t_args_quantum*)arg;
+//     pid_t pid = args->pid;
+//     int cpu_id = args->cpu_id;
+//     free(args);
+
+//     // Convertir microsegundos a milisegundos
+//     usleep(rr_quantum * 1000);
+
+//     log_debug(log_ks, "Quantum agotado para PID<%d>", pid);
+
+//     // Buscar la CPU correspondiente
+//     pthread_mutex_lock(&mutex_lista_cpu_conectadas);
+
+//     t_cpu* cpu = NULL;
+//     for (int i = 0; i < list_size(lista_cpu_conectadas); i++) {
+//         t_cpu* cpu_tmp = list_get(lista_cpu_conectadas, i);
+//         if (cpu_tmp != NULL && cpu_tmp->cpu_id == cpu_id) {
+//             cpu = cpu_tmp;
+//             break;
+//         }
+//     }
+
+//     //if (cpu != NULL && cpu->estado == CPU_OCUPADA && cpu->pid_actual == pid) 
+//     if (cpu != NULL && cpu->estado == CPU_OCUPADA && cpu->pid_actual == pid && !cpu->desalojo_pendiente) {
+        
+//         cpu->desalojo_pendiente = true;
+//         cpu->motivo_desalojo = INTERRUPCION_FIN_QUANTUM;
+//         proceso->tiene_hilo_quantum = false;
+
+        
+//         op_code codigo = INTERRUPCION_FIN_QUANTUM;
+//         send(cpu->socket_cpu, &codigo, sizeof(op_code), 0);
+        
+//         //pthread_mutex_lock(&mutex_cola_exec);
+
+//         //t_proceso_pcb *proceso = remover_proceso_por_pid(cola_exec, pid);
+
+//         //pthread_mutex_unlock(&mutex_cola_exec);
+
+//         if (proceso == NULL)
+//         {
+//             log_error(log_ks, "No se encontró el proceso %d en EXEC por fin de quantum", pid);
+//             pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+//             return NULL;
+//         }
+
+//         // // El hilo cumplió su propósito, reseteamos el flag
+//         // proceso->tiene_hilo_quantum = false;
+//         // agregar_proceso_a_ready(proceso);
+
+//         // cpu->estado = CPU_LIBRE;
+//         // cpu->pid_actual = -1;
+//         // pthread_cond_signal(&cond_lista_cpu_conectadas);
+
+//         log_info(log_ks, "## (%d) - Desalojado por fin de quantum", pid);
+
+//         log_debug(log_ks, 
+//                  "Interrupción de fin de quantum enviada a CPU ID<%d> para PID<%d>",
+//                  cpu_id, pid);
+//     } else {
+//         log_debug(log_ks, 
+//                  "CPU o proceso no coincide para fin de quantum (PID<%d> esperado en CPU<%d>)",
+//                  pid, cpu_id);
+//     }
+
+//     pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+
+//     return NULL;
+// }
+
 void* controlar_quantum(void* arg)
 {
     t_args_quantum* args = (t_args_quantum*)arg;
+
     pid_t pid = args->pid;
     int cpu_id = args->cpu_id;
+
     free(args);
 
-    // Convertir microsegundos a milisegundos
     usleep(rr_quantum * 1000);
 
-    log_debug(log_ks, "Quantum agotado para PID<%d>", pid);
-
-    // Buscar la CPU correspondiente
     pthread_mutex_lock(&mutex_lista_cpu_conectadas);
 
     t_cpu* cpu = NULL;
-    for (int i = 0; i < list_size(lista_cpu_conectadas); i++) {
-        t_cpu* cpu_tmp = list_get(lista_cpu_conectadas, i);
-        if (cpu_tmp != NULL && cpu_tmp->cpu_id == cpu_id) {
-            cpu = cpu_tmp;
+
+    for (int i = 0; i < list_size(lista_cpu_conectadas); i++)
+    {
+        t_cpu* cpu_actual =
+            list_get(lista_cpu_conectadas, i);
+
+        if (cpu_actual != NULL &&
+            cpu_actual->cpu_id == cpu_id)
+        {
+            cpu = cpu_actual;
             break;
         }
     }
 
-    if (cpu != NULL && cpu->estado == CPU_OCUPADA && cpu->pid_actual == pid) {
-        op_code codigo = INTERRUPCION_FIN_QUANTUM;
-        send(cpu->socket_cpu, &codigo, sizeof(op_code), 0);
-        
+    bool misma_ejecucion =
+        cpu != NULL &&
+        cpu->estado == CPU_OCUPADA &&
+        cpu->pid_actual == pid;
+
+    if (misma_ejecucion)
+    {
         pthread_mutex_lock(&mutex_cola_exec);
 
-        t_proceso_pcb *proceso = remover_proceso_por_pid(cola_exec, pid);
+        t_proceso_pcb* proceso =
+            buscar_proceso_por_id(pid, cola_exec);
+
+        if (proceso != NULL)
+        {
+            /*
+             * Este hilo ya terminó su espera de quantum.
+             */
+            proceso->tiene_hilo_quantum = false;
+        }
 
         pthread_mutex_unlock(&mutex_cola_exec);
 
-        if (proceso == NULL)
+        if (proceso != NULL &&
+            !cpu->desalojo_pendiente)
         {
-            log_error(log_ks, "No se encontró el proceso %d en EXEC por fin de quantum", pid);
-            pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
-            return NULL;
+            cpu->desalojo_pendiente = true;
+            cpu->motivo_desalojo =
+                INTERRUPCION_FIN_QUANTUM;
+            cpu->pid_que_desaloja = -1;
+            cpu->prioridad_que_desaloja = -1;
+
+            op_code codigo =
+                INTERRUPCION_FIN_QUANTUM;
+
+            ssize_t resultado = send(
+                cpu->socket_cpu,
+                &codigo,
+                sizeof(op_code),
+                0
+            );
+
+            if (resultado != sizeof(op_code))
+            {
+                log_error(
+                    log_ks,
+                    "No se pudo enviar fin de quantum a CPU<%d>",
+                    cpu_id
+                );
+
+                cpu->desalojo_pendiente = false;
+                cpu->motivo_desalojo = -1;
+            }
+            else
+            {
+                log_debug(
+                    log_ks,
+                    "Fin de quantum solicitado para PID<%d>",
+                    pid
+                );
+            }
         }
-
-        // El hilo cumplió su propósito, reseteamos el flag
-        proceso->tiene_hilo_quantum = false;
-        agregar_proceso_a_ready(proceso);
-
-        cpu->estado = CPU_LIBRE;
-        cpu->pid_actual = -1;
-        pthread_cond_signal(&cond_lista_cpu_conectadas);
-
-        log_info(log_ks, "## (%d) - Desalojado por fin de quantum", pid);
-
-        log_debug(log_ks, 
-                 "Interrupción de fin de quantum enviada a CPU ID<%d> para PID<%d>",
-                 cpu_id, pid);
-    } else {
-        log_debug(log_ks, 
-                 "CPU o proceso no coincide para fin de quantum (PID<%d> esperado en CPU<%d>)",
-                 pid, cpu_id);
     }
 
-    pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+    pthread_mutex_unlock(
+        &mutex_lista_cpu_conectadas
+    );
 
     return NULL;
 }
+
 
 /**
  * handle_planificacion: Legacy - Wrapper que delega al hilo principal.

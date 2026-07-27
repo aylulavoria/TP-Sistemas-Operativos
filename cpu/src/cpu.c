@@ -14,6 +14,7 @@ bool error_fatal = false;
 bool syscall_exit_ejecutada = false;
 uint32_t tam_max_segmentos = 0; 
 bool desalojo_por_compactacion = false; //confirmacion para KS
+bool desalojo_planificacion_atendido = false;
 
 static void confirmar_desalojo_por_compactacion(void)
 {
@@ -54,6 +55,7 @@ int main(int argc, char *argv[]){
         switch(codigo_operacion) {  
 
             case EJECUTAR_PROCESO: {
+                desalojo_planificacion_atendido = false;
                 error_fatal = false;
                 syscall_exit_ejecutada = false;
 
@@ -92,6 +94,11 @@ int main(int argc, char *argv[]){
 
                 if(!syscall_exit_ejecutada){
                     push_contexto();
+
+                    if (desalojo_planificacion_atendido) {
+                        enviar_pid_actual_a_KS();
+                        desalojo_planificacion_atendido = false;
+                    }
 
                     if (desalojo_por_compactacion)
                     {
@@ -569,6 +576,8 @@ bool check_interrupt(){
 
     if(codigo_operacion == INTERRUPCION_DESALOJO || codigo_operacion == INTERRUPCION_FIN_QUANTUM){
         //TODO ver si hay que leer algo mas o realizar alguna accion.
+        desalojo_planificacion_atendido = true;
+
         log_info(log_cpu, "## Interrupcion recibida");
         return true;
     }

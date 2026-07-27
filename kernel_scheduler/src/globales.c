@@ -220,60 +220,142 @@ t_proceso_pcb *buscar_proceso_por_id(pid_t pid, t_list *cola)
 /**
  * chequear_desalojo: Placeholder para lógica de preemption en CMN.
  */
-void chequear_desalojo(t_proceso_pcb* proceso_nuevo) {
-    log_debug(log_ks, "Chequeando desalojo para nuevo proceso PID<%d> con prioridad %d",
-              proceso_nuevo->pid, proceso_nuevo->prioridad);
+// void chequear_desalojo(t_proceso_pcb* proceso_nuevo) {
+//     log_debug(log_ks, "Chequeando desalojo para nuevo proceso PID<%d> con prioridad %d",
+//               proceso_nuevo->pid, proceso_nuevo->prioridad);
 
+//     pthread_mutex_lock(&mutex_lista_cpu_conectadas);
+
+//     // Iteramos para encontrar un proceso de menor prioridad a desalojar
+//     for (int i = 0; i < list_size(lista_cpu_conectadas); i++) {
+//         t_cpu* cpu = list_get(lista_cpu_conectadas, i);
+
+//         //if (cpu->estado == CPU_OCUPADA) 
+//         if(cpu->estado == CPU_OCUPADA && !cpu->desalojo_pendiente){
+//             pid_t pid_en_ejecucion = cpu->pid_actual;
+//             t_proceso_pcb* proceso_en_ejecucion = NULL;
+
+//             // Buscamos el PCB del proceso en ejecución
+//             pthread_mutex_lock(&mutex_cola_exec);
+//             proceso_en_ejecucion = buscar_proceso_por_id(pid_en_ejecucion, cola_exec);
+
+//             if (proceso_en_ejecucion != NULL && proceso_nuevo->prioridad < proceso_en_ejecucion->prioridad) {
+//                 log_info(log_ks, "## (%d) Prioridad: %d - Desalojado por cola más prioritaria por el proceso %d con prioridad %d",
+//                          proceso_en_ejecucion->pid, proceso_en_ejecucion->prioridad,
+//                          proceso_nuevo->pid, proceso_nuevo->prioridad);
+                    
+//                 cpu->desalojo_pendiente = true;
+//                 cpu->motivo_desalojo = INTERRUPCION_DESALOJO;
+//                 cpu->pid_que_desaloja = proceso_nuevo->pid;
+//                 cpu->prioridad_que_desaloja = proceso_nuevo->prioridad;
+
+//                 // 1. Enviar interrupción a la CPU
+//                 op_code codigo = INTERRUPCION_DESALOJO;
+//                 send(cpu->socket_cpu, &codigo, sizeof(op_code), 0);
+
+//                 // // 2. Sacar el proceso de EXEC
+//                 // t_proceso_pcb* proceso_desalojado = remover_proceso_por_pid(cola_exec, pid_en_ejecucion);
+
+//                 // // 3. Cancelar su quantum si lo tuviera (algoritmo RR en una de las colas)
+//                 // cancelar_hilo_quantum_si_existe(proceso_desalojado, "Desalojo por prioridad");
+
+//                 // // 4. Liberar la CPU
+//                 // cpu->estado = CPU_LIBRE;
+//                 // cpu->pid_actual = -1;
+//                 // pthread_cond_signal(&cond_lista_cpu_conectadas);
+
+//                 // pthread_mutex_unlock(&mutex_cola_exec);
+//                 // pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+
+//                 // if (proceso_desalojado != NULL) {
+//                 //     agregar_proceso_a_ready(proceso_desalojado);
+//                 // }
+
+//                 // Desalojamos solo a uno y salimos. El planificador se encargará del resto.
+//                 return;
+//             }
+//             pthread_mutex_unlock(&mutex_cola_exec);
+//         }
+//     }
+//     pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+//     log_debug(log_ks, "No se encontraron procesos para desalojar para PID<%d>", proceso_nuevo->pid);
+// }
+
+void chequear_desalojo(t_proceso_pcb* proceso_nuevo)
+{
     pthread_mutex_lock(&mutex_lista_cpu_conectadas);
 
-    // Iteramos para encontrar un proceso de menor prioridad a desalojar
-    for (int i = 0; i < list_size(lista_cpu_conectadas); i++) {
+    for (int i = 0; i < list_size(lista_cpu_conectadas); i++)
+    {
         t_cpu* cpu = list_get(lista_cpu_conectadas, i);
 
-        if (cpu->estado == CPU_OCUPADA) {
-            pid_t pid_en_ejecucion = cpu->pid_actual;
-            t_proceso_pcb* proceso_en_ejecucion = NULL;
-
-            // Buscamos el PCB del proceso en ejecución
-            pthread_mutex_lock(&mutex_cola_exec);
-            proceso_en_ejecucion = buscar_proceso_por_id(pid_en_ejecucion, cola_exec);
-
-            if (proceso_en_ejecucion != NULL && proceso_nuevo->prioridad < proceso_en_ejecucion->prioridad) {
-                log_info(log_ks, "## (%d) Prioridad: %d - Desalojado por cola más prioritaria por el proceso %d con prioridad %d",
-                         proceso_en_ejecucion->pid, proceso_en_ejecucion->prioridad,
-                         proceso_nuevo->pid, proceso_nuevo->prioridad);
-
-                // 1. Enviar interrupción a la CPU
-                op_code codigo = INTERRUPCION_DESALOJO;
-                send(cpu->socket_cpu, &codigo, sizeof(op_code), 0);
-
-                // 2. Sacar el proceso de EXEC
-                t_proceso_pcb* proceso_desalojado = remover_proceso_por_pid(cola_exec, pid_en_ejecucion);
-
-                // 3. Cancelar su quantum si lo tuviera (algoritmo RR en una de las colas)
-                cancelar_hilo_quantum_si_existe(proceso_desalojado, "Desalojo por prioridad");
-
-                // 4. Liberar la CPU
-                cpu->estado = CPU_LIBRE;
-                cpu->pid_actual = -1;
-                pthread_cond_signal(&cond_lista_cpu_conectadas);
-
-                pthread_mutex_unlock(&mutex_cola_exec);
-                pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
-
-                if (proceso_desalojado != NULL) {
-                    agregar_proceso_a_ready(proceso_desalojado);
-                }
-
-                // Desalojamos solo a uno y salimos. El planificador se encargará del resto.
-                return;
-            }
-            pthread_mutex_unlock(&mutex_cola_exec);
+        if (cpu == NULL ||
+            cpu->estado != CPU_OCUPADA ||
+            cpu->desalojo_pendiente)
+        {
+            continue;
         }
+
+        pthread_mutex_lock(&mutex_cola_exec);
+
+        t_proceso_pcb* proceso_en_ejecucion =
+            buscar_proceso_por_id(cpu->pid_actual, cola_exec);
+
+        bool debe_desalojar =
+            proceso_en_ejecucion != NULL &&
+            proceso_nuevo->prioridad <
+                proceso_en_ejecucion->prioridad;
+
+        if (!debe_desalojar)
+        {
+            pthread_mutex_unlock(&mutex_cola_exec);
+            continue;
+        }
+
+        cpu->desalojo_pendiente = true;
+        cpu->motivo_desalojo = INTERRUPCION_DESALOJO;
+        cpu->pid_que_desaloja = proceso_nuevo->pid;
+        cpu->prioridad_que_desaloja =
+            proceso_nuevo->prioridad;
+
+        log_debug(
+            log_ks,
+            "Solicitando desalojo del PID<%d> por llegada del PID<%d>",
+            proceso_en_ejecucion->pid,
+            proceso_nuevo->pid
+        );
+
+        op_code codigo = INTERRUPCION_DESALOJO;
+
+        ssize_t resultado = send(
+            cpu->socket_cpu,
+            &codigo,
+            sizeof(op_code),
+            0
+        );
+
+        if (resultado != sizeof(op_code))
+        {
+            log_error(
+                log_ks,
+                "No se pudo interrumpir la CPU<%d>",
+                cpu->cpu_id
+            );
+
+            cpu->desalojo_pendiente = false;
+            cpu->motivo_desalojo = -1;
+            cpu->pid_que_desaloja = -1;
+            cpu->prioridad_que_desaloja = -1;
+        }
+
+        pthread_mutex_unlock(&mutex_cola_exec);
+        pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+        return;
     }
+
     pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
-    log_debug(log_ks, "No se encontraron procesos para desalojar para PID<%d>", proceso_nuevo->pid);
 }
+
 
 bool comparar_procesos_para_desuspender(void* a, void* b) {
     t_proceso_pcb* pcb_a = (t_proceso_pcb*)a;

@@ -11,7 +11,15 @@ typedef struct t_cpu {
     int cpu_id;
     pid_t pid_actual;
     t_estado_cpu estado;
+
+    bool desalojo_pendiente;
+    int motivo_desalojo;
+
+    pid_t pid_que_desaloja;
+    int prioridad_que_desaloja;
 } t_cpu;
+
+
 
 void* handle_cpu(void* arg);
 void enviar_proceso_a_io_sleep(pid_t pid, int tiempo_sleep);

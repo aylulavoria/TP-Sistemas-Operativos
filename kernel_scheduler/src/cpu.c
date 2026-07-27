@@ -5,6 +5,31 @@
 
 void agregar_proceso_a_ready_al_inicio(t_proceso_pcb* pcb);
 
+static bool syscall_libera_cpu(op_code codigo)
+{
+    switch (codigo)
+    {
+        case SYSCALL_INIT_PROC:
+        case SYSCALL_EXIT:
+        case SYSCALL_SLEEP:
+        case SYSCALL_STDIN:
+        case SYSCALL_STDOUT:
+        case SEG_FAULT:
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+static void limpiar_desalojo_pendiente(t_cpu* cpu)
+{
+    cpu->desalojo_pendiente = false;
+    cpu->motivo_desalojo = -1;
+    cpu->pid_que_desaloja = -1;
+    cpu->prioridad_que_desaloja = -1;
+}
+
 void *handle_cpu(void *arg)
 {
     int socket_cpu = *(int *)arg;
@@ -28,7 +53,32 @@ void *handle_cpu(void *arg)
         // aca iria la logica de operaciones con CPU
         op_code codigo_operacion = recibir_operacion(cpu->socket_cpu);
 
-        log_info(log_ks, "## (%d) - Solicitó syscall: %s", cpu->pid_actual, operacion_to_string(codigo_operacion));
+        /*
+        * Si CPU ejecutó una syscall antes de atender la interrupción,
+        * no enviará ENVIO_PID. Como estas operaciones liberan o bloquean
+        * la CPU, cancelamos el desalojo pendiente.
+        */
+        if (syscall_libera_cpu(codigo_operacion))
+        {
+            pthread_mutex_lock(
+                &mutex_lista_cpu_conectadas
+            );
+
+            if (cpu->desalojo_pendiente)
+            {
+                log_debug(log_ks, "La syscall %s ganó la carrera con el desalojo del PID<%d>", operacion_to_string(codigo_operacion), cpu->pid_actual);
+
+                limpiar_desalojo_pendiente(cpu);
+            }
+
+        pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+        }
+
+        // log_info(log_ks, "## (%d) - Solicitó syscall: %s", cpu->pid_actual, operacion_to_string(codigo_operacion));
+
+        if (codigo_operacion != ENVIO_PID && codigo_operacion != CPUS_DESALOJADAS) {
+            log_info(log_ks, "## (%d) - Solicitó syscall: %s", cpu->pid_actual, operacion_to_string(codigo_operacion));
+        }
 
         switch (codigo_operacion)
         {
@@ -594,6 +644,136 @@ void *handle_cpu(void *arg)
             log_info(log_ks, "## (%d) finalizó su ejecución con motivo de SEG_FAULT", pid);
             break;
         }
+        case ENVIO_PID:
+        {
+            pid_t pid_confirmado = -1;
+
+            //cpu envia el pid
+            ssize_t bytes_recibidos = recv(cpu->socket_cpu,&pid_confirmado,sizeof(pid_t),MSG_WAITALL);
+
+            if (bytes_recibidos != sizeof(pid_t)) {
+                log_error(log_ks, "No se pudo recibir el PID desalojado desde CPU<%d>", cpu->cpu_id);
+                break;
+            }
+
+            t_proceso_pcb* proceso_desalojado = NULL;
+            int motivo_desalojo = ERROR;
+            pid_t pid_que_desaloja = -1;
+            int prioridad_que_desaloja = -1;
+
+            pthread_mutex_lock(&mutex_lista_cpu_conectadas);
+
+            /*
+            * La confirmación solamente es válida si:
+            *
+            * 1. La CPU sigue ocupada.
+            * 2. Scheduler había solicitado un desalojo.
+            * 3. CPU confirma el mismo PID que Scheduler conserva
+            *    en pid_actual.
+            */
+            bool confirmacion_valida =
+                cpu->estado == CPU_OCUPADA &&
+                cpu->desalojo_pendiente &&
+                cpu->pid_actual == pid_confirmado;
+
+            if (!confirmacion_valida) {
+                log_warning(
+                    log_ks,
+                    "Confirmación de desalojo inválida: "
+                    "CPU<%d>, PID recibido<%d>, PID esperado<%d>, "
+                    "pendiente=%s",
+                    cpu->cpu_id,
+                    pid_confirmado,
+                    cpu->pid_actual,
+                    cpu->desalojo_pendiente ? "true" : "false"
+                );
+
+                pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+                break;
+            }
+
+            /*
+            * Guardamos estos valores antes de limpiar la CPU.
+            */
+            motivo_desalojo = cpu->motivo_desalojo;
+            pid_que_desaloja = cpu->pid_que_desaloja;
+            prioridad_que_desaloja = cpu->prioridad_que_desaloja;
+
+            /*
+            * Ahora sí sabemos que CPU se detuvo y guardó el contexto,
+            * por lo que podemos retirar el PCB de EXEC.
+            */
+            pthread_mutex_lock(&mutex_cola_exec);
+
+            proceso_desalojado = remover_proceso_por_pid(cola_exec, pid_confirmado);
+
+            pthread_mutex_unlock(&mutex_cola_exec);
+
+            /*
+            * Todavía no liberamos la CPU.
+            * desalojo_pendiente permanece true para que ninguna otra
+            * operación intente desalojarla mientras actualizamos READY.
+            */
+            pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+
+            int prioridad_desalojada = -1;
+
+            if (proceso_desalojado != NULL) {
+                prioridad_desalojada = proceso_desalojado->prioridad;
+
+                cancelar_hilo_quantum_si_existe(proceso_desalojado, "Desalojo confirmado por CPU");
+
+                /*
+                * Esta llamada debe hacerse sin tener tomado
+                * mutex_lista_cpu_conectadas porque puede volver a llamar
+                * a chequear_desalojo().
+                */
+                agregar_proceso_a_ready(proceso_desalojado);
+            } else {
+                log_error(log_ks, "CPU<%d> confirmó el desalojo del PID<%d>, pero el proceso no estaba en EXEC",cpu->cpu_id, pid_confirmado);
+            }
+
+            /*
+            * Recién después de actualizar EXEC y READY,dejamos disponible la CPU.
+            */
+            pthread_mutex_lock(&mutex_lista_cpu_conectadas);
+
+            cpu->estado = CPU_LIBRE;
+            cpu->pid_actual = -1;
+            cpu->desalojo_pendiente = false;
+            cpu->motivo_desalojo = ERROR;
+            cpu->pid_que_desaloja = -1;
+            cpu->prioridad_que_desaloja = -1;
+
+            pthread_cond_signal(&cond_lista_cpu_conectadas);
+
+            pthread_mutex_unlock(&mutex_lista_cpu_conectadas);
+
+            /*
+            * El log obligatorio se escribe después de la confirmación,
+            * no cuando se envía la interrupción.
+            */
+            if (motivo_desalojo == INTERRUPCION_FIN_QUANTUM) {
+                log_info(
+                    log_ks,
+                    "## (%d) - Desalojado por fin de quantum",
+                    pid_confirmado
+                );
+            }
+            else if (motivo_desalojo == INTERRUPCION_DESALOJO) {
+                log_info(
+                    log_ks,
+                    "## (%d) Prioridad: %d - Desalojado por cola "
+                    "más prioritaria por el proceso %d con prioridad %d",
+                    pid_confirmado,
+                    prioridad_desalojada,
+                    pid_que_desaloja,
+                    prioridad_que_desaloja
+                );
+            }
+
+            break;
+        }
         case ERROR:
             log_error(log_ks, "CPU FD %d se desconectó. Terminando handle", socket_cpu);
             return NULL;
@@ -636,6 +816,11 @@ t_cpu *crear_cpu(int socket_cpu, int cpu_id) {
     cpu->estado = CPU_LIBRE;
     cpu->pid_actual = -1;
     cpu->cpu_id = cpu_id;
+
+    cpu->desalojo_pendiente = false;
+    cpu->motivo_desalojo = -1;
+    cpu->pid_que_desaloja = -1;
+    cpu->prioridad_que_desaloja = -1;
 
     pthread_mutex_lock(&mutex_lista_cpu_conectadas);
     list_add(lista_cpu_conectadas, cpu);
