@@ -54,7 +54,12 @@ void inicializar_io(int argc, char *argv[]) {
 
     str_log_level = config_get_string_value(config, "LOG_LEVEL");
     log_level = log_level_from_string(str_log_level);
-    log_io = log_create("io.log", "IO", 1, log_level);
+    
+    char nombre_log[64];
+    snprintf(nombre_log, sizeof(nombre_log), "io_%s.log", tipo_io_str);
+
+    log_io = log_create(nombre_log, "IO", 1, log_level);
+    
     ip_scheduler = config_get_string_value(config, "IP_KS");
     puerto_scheduler = config_get_string_value(config, "PUERTO_KS");
 

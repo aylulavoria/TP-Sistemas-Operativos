@@ -29,12 +29,16 @@ int main(int argc, char *argv[]){
     
     str_log_level = config_get_string_value(config, "LOG_LEVEL");
     log_level = log_level_from_string(str_log_level);
-    log_ms = log_create("memory_stick.log", "MemoryStick", 1, log_level);
 
     ip_km = config_get_string_value(config, "IP_KM");
     puerto_km= config_get_string_value(config, "PUERTO_KM");
 
     puerto = config_get_string_value(config, "PUERTO");
+
+    char nombre_log[64];
+    snprintf(nombre_log, sizeof(nombre_log), "memory_stick_%s.log", puerto);
+
+    log_ms = log_create(nombre_log, "MemoryStick", 1, log_level);
 
     memory_delay = config_get_int_value(config, "MEMORY_DELAY");
 
