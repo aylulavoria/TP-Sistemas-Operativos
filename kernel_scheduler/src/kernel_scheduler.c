@@ -98,8 +98,6 @@ void inicializar_ks(int argc, char *argv[]) {
     cola_espera_stdin = list_create();
     cola_susp_block = list_create();
     cola_susp_ready = list_create();
-    cola_susp_block = list_create();
-    cola_susp_ready = list_create();
     lista_io_conectadas = list_create();
     lista_mutex = list_create();
     lista_cpu_conectadas = list_create();

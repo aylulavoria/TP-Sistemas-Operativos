@@ -49,12 +49,33 @@ open_xterm "KERNEL MEMORY" \
 
 sleep 1
 
-# Kernel Scheduler
-open_xterm "KERNEL SCHEDULER" \
-    "./kernel_scheduler/bin/kernel_scheduler ./config/ESTABILIDAD/kernelScheduler.config $path_proceso_inicial" \
+# # Kernel Scheduler
+# open_xterm "KERNEL SCHEDULER" \
+#     "./kernel_scheduler/bin/kernel_scheduler ./config/ESTABILIDAD/kernelScheduler.config $path_proceso_inicial" \
+#     "50+50"
+
+# sleep 1
+
+# Kernel Scheduler ejecutado bajo Valgrind
+open_xterm "KERNEL SCHEDULER - VALGRIND" \
+    "valgrind \
+        --tool=memcheck \
+        --leak-check=full \
+        --show-leak-kinds=all \
+        --track-origins=yes \
+        --num-callers=30 \
+        --error-exitcode=99 \
+        --log-file=/tmp/valgrind-scheduler.log \
+        ./kernel_scheduler/bin/kernel_scheduler \
+        ./config/ESTABILIDAD/kernelScheduler.config \
+        $path_proceso_inicial;
+     codigo=\$?;
+     echo;
+     echo \"SCHEDULER FINALIZÓ CON CÓDIGO \$codigo\";
+     echo \"Informe: /tmp/valgrind-scheduler.log\"" \
     "50+50"
 
-sleep 1
+sleep 3
 
 # Memory Stick 1: 16 bytes
 open_xterm "MEMORY STICK 1 - 1024" \
