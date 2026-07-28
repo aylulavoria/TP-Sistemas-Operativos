@@ -94,6 +94,13 @@ void *handle_connections(void *arg)
         int client_fd = esperar_cliente(server_km, log_km);
 
         int *socket_cliente = malloc(sizeof(int));
+
+        if (socket_cliente == NULL) {
+            log_error(log_km, "No se pudo reservar memoria para el socket");
+            close(client_fd);
+            continue;
+        }
+
         *socket_cliente = client_fd;
 
         op_code handshake_modulo = recibir_operacion(*socket_cliente);
@@ -101,16 +108,33 @@ void *handle_connections(void *arg)
         switch (handshake_modulo)
         {
         case HANDSHAKE_CPU:
+        {
             pthread_t hilo_cpu;
-            pthread_create(&hilo_cpu, NULL, handle_cpu, socket_cliente);
+
+            if (pthread_create(&hilo_cpu, NULL, handle_cpu, socket_cliente) != 0) {
+                log_error(log_km, "No se pudo crear el hilo de CPU");
+                close(*socket_cliente);
+                free(socket_cliente);
+                break;
+            }
+
             pthread_detach(hilo_cpu);
             break;
-        case HANDSHAKE_KS: //TODO: REVISAR HILOS DE KS?????? ---------------------------
+        }
+            case HANDSHAKE_KS:
+        {
             pthread_t hilo_ks;
-            pthread_create(&hilo_ks, NULL, handle_ks, socket_cliente);
+
+            if (pthread_create(&hilo_ks, NULL, handle_ks, socket_cliente) != 0) {
+                log_error(log_km, "No se pudo crear el hilo de Kernel Scheduler");
+                close(*socket_cliente);
+                free(socket_cliente);
+                break;
+            }
+
             pthread_detach(hilo_ks);
-            // TODO IMPLEMENTAR
             break;
+        }
         case HANDSHAKE_MS:
             log_info(log_km, "Memory Stick Conectado. Guardando socket.");
             pthread_t hilo_ms;
@@ -151,8 +175,10 @@ void *handle_connections(void *arg)
             break;
 
         default:
+            
             log_warning(log_km, "Handshake no reconocido: %d", handshake_modulo);
-            // close(socket);
+            close(*socket_cliente);
+            free(socket_cliente);
             break;
         }
     }
@@ -161,6 +187,7 @@ void *handle_connections(void *arg)
 void *handle_ks(void *arg)
 {
     socket_ks = *(int *)arg;
+    free(arg);
 
     log_info(log_km, "## Kernel Scheduler Conectado - FD del socket: %d", socket_ks);
 
@@ -172,6 +199,7 @@ void *handle_ks(void *arg)
         {
         case ERROR:
             log_error(log_km, "Kernel Scheduler FD %d se desconectó. Terminando handle", socket_ks);
+            close(socket_ks);
             return NULL;
 
         case INICIALIZAR_PROCESO:
@@ -189,10 +217,12 @@ void *handle_ks(void *arg)
             t_list *instrucciones = cargar_instrucciones(path_absoluto);
             free(path_absoluto);
             list_destroy_and_destroy_elements(proceso_inicial, free);
+            
 
             if (instrucciones == NULL)
             {
                 log_error(log_km, "No se logró obtener las instrucciones");
+                free(str_pid_recibido);
                 return NULL;
             }
 
@@ -221,6 +251,8 @@ void *handle_ks(void *arg)
 
             // log_debug(log_km_debug, "Contexto de ejecución del proceso <%s> creado!", str_pid_recibido);
             log_info(log_km, "Contexto de ejecución del proceso <%s> creado!", str_pid_recibido);
+
+            free(str_pid_recibido);
 
             op_code inicializar_proceso_ok = INICIALIZAR_PROCESO_OK;
             send(socket_ks, &inicializar_proceso_ok, sizeof(inicializar_proceso_ok), 0);
@@ -582,6 +614,7 @@ void *handle_ks(void *arg)
 void *handle_cpu(void *arg)
 {
     int socket_cpu = *(int *)arg;
+    free(arg);
 
     int id_cpu;
     recv(socket_cpu, &id_cpu, sizeof(int), 0);
@@ -613,8 +646,7 @@ void *handle_cpu(void *arg)
             if (contexto_a_enviar == NULL)
             {
                 log_error(log_km, "No hay un contexto guardado para el PID <%d>", pid_recibido);
-                free(str_pid_enviado);
-                free(contexto_a_enviar);
+       
                 // return EXIT_FAILURE;
             }
             else
@@ -669,6 +701,7 @@ void *handle_cpu(void *arg)
                 // return EXIT_FAILURE;
 
                 list_destroy_and_destroy_elements(contexto_cpu, free);
+                close(socket_cpu);
                 return NULL;
             }
 
@@ -718,9 +751,8 @@ void *handle_cpu(void *arg)
                 log_info(log_km, "## PID: %d - Obtener instrucción: %d - Instrucción: %s", pid_recibido, pc, instruccion);
             }
 
-            free(argumentos);
-
             op_code rta_pedido_instruccion = RTA_PEDIDO_INSTRUCCION;
+
             send(socket_cpu, &rta_pedido_instruccion, sizeof(op_code), 0);
             log_debug(log_km, "envio codigo RTA_PEDIDO_INSTRUCCION");
 
@@ -730,7 +762,12 @@ void *handle_cpu(void *arg)
             send(socket_cpu, instruccion, tam_instruccion, 0);
             log_debug(log_km, "envio INSTRUCCION");
 
-            // buscar_instruccion(str_pid_recibido, pc);
+
+            free(argumentos);
+            string_array_destroy(instruccion_separada);
+            free(str_pid_recibido);
+            list_destroy_and_destroy_elements(instruccion_pedida, free);
+
             break;
         }
 
@@ -1007,6 +1044,15 @@ t_segmento* crear_segmento(t_hueco_libre *hueco_hallado, char *pid, uint32_t id_
     // 1. Crear segmento
     // 2. Agregar a la lista de segmentos
     t_segmento *nuevo_segmento = malloc(sizeof(t_segmento));
+
+    if (nuevo_segmento == NULL) {
+        log_error(
+            log_km,
+            "No se pudo reservar memoria para el segmento <%u>",
+            id_segmento
+        );
+        return NULL;
+    }
     nuevo_segmento->id_segmento = id_segmento;
     nuevo_segmento->base = hueco_hallado->base;
     nuevo_segmento->limite = tamanio_segmento;
@@ -1015,6 +1061,7 @@ t_segmento* crear_segmento(t_hueco_libre *hueco_hallado, char *pid, uint32_t id_
 
     if (contexto_ejecucion == NULL){
     log_error(log_km, "No existe contexto para el PID <%s>", pid);
+    free(nuevo_segmento);
     return NULL;
 }
 
@@ -1651,6 +1698,7 @@ t_segmento* iniciar_creacion_segmento(pid_t pid, int id_segmento, uint32_t taman
                         if (bytes_desalojo != (int)sizeof(op_code) || desalojo_ok != DESALOJAR_CPU_OK)
                         {
                             log_error(log_km, "No se recibio DESALOJAR_CPU_OK; se cancela la compactacion");
+                            free(pid_string);
                             return NULL;
                         }
                         // 2. Compactar memoria despues de confirmacion de desalojo
@@ -1667,6 +1715,7 @@ t_segmento* iniciar_creacion_segmento(pid_t pid, int id_segmento, uint32_t taman
                         if (!compactacion_exitosa)
                         {
                             log_error(log_km, "La compactación falló; la memoria puede haber quedado inconsistente");
+                            free(pid_string);
                             return NULL;
                         }
 
@@ -1690,12 +1739,15 @@ t_segmento* iniciar_creacion_segmento(pid_t pid, int id_segmento, uint32_t taman
                                   tamanio_segmento,
                                   pid,
                                   memoria_libre_total);
+                        free(pid_string);
                         return NULL;
 
                         // TODO: avisar ks?
                     }
                 }
             }
+
+        free(pid_string);
         return segmento_creado;
 
 }
