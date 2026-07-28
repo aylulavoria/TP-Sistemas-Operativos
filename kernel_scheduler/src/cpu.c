@@ -523,7 +523,7 @@ void *handle_cpu(void *arg)
                 actualizar_prioridad_proceso(mutex->pid_proceso, proceso->prioridad);
                 pthread_mutex_unlock(&mutex_lista_mutex);
 
-                iniciar_temporizador_timeout(proceso);
+                //iniciar_temporizador_timeout(proceso);
 
                 log_debug(log_ks, "## (%d) - Intenta tomar Mutex '%s' y se bloquea.", pid, nombre_mutex);
 
@@ -569,7 +569,7 @@ void *handle_cpu(void *arg)
                     t_proceso_pcb* desbloqueado = list_remove(mutex->cola_procesos, 0);
                     mutex->pid_proceso = desbloqueado->pid;
                     log_info(log_ks, "## (%d) Toma el Mutex %s", desbloqueado->pid ,nombre_mutex);
-                    cancelar_hilo_timeout_si_existe(desbloqueado, "MUTEX_UNLOCK");
+                    //cancelar_hilo_timeout_si_existe(desbloqueado, "MUTEX_UNLOCK");
                     agregar_proceso_a_ready(desbloqueado);
                 } else {
                     mutex->estado = 0;
