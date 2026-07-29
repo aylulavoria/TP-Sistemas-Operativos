@@ -8,7 +8,10 @@ uint32_t mmu_traducir_direccion(uint32_t direccion_logica_base, size_t bytes_a_c
     }
 
     uint32_t num_segmento = direccion_logica_base / tam_max_segmentos;
+    log_debug(log_cpu, "DirLog(%u) / TamMaxSeg(%u)", direccion_logica_base, tam_max_segmentos);
     uint32_t desplazamiento_segmento = direccion_logica_base % tam_max_segmentos;
+    log_debug(log_cpu, "DirLog(%u) %% TamMaxSeg(%u)", direccion_logica_base, tam_max_segmentos);
+
 
         t_segmento* segmento = get_segmento_por_id(num_segmento);
     
