@@ -90,8 +90,9 @@ void inicializar_planificador()
         }
 
         log_info(log_ks, "Planificador CMN inicializado con %d niveles", cantidad_niveles);
-
-    } else {
+        string_array_destroy(queues_algorithms);
+    }
+     else {
         log_error(log_ks, "Algoritmo de planificación inválido: %d", algoritmo_global);
         cantidad_niveles = 0;
         array_colas_ready = NULL;
