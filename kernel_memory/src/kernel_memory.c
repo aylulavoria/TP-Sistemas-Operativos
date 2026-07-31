@@ -872,6 +872,31 @@ void *handle_ms(void *arg)
     op_code mem_disponible = MEMORIA_DISPONIBLE;
     send(socket_ks,&mem_disponible, sizeof(op_code),0);
 
+    struct pollfd descriptor = {
+        .fd = socket_ms,
+        .events = POLLERR | POLLHUP
+    };
+
+    while (true) {
+        int resultado = poll(&descriptor, 1, -1);
+
+        if (resultado == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+
+            log_error(log_km, "Error monitoreando Memory Stick <%d>", id_ms);
+            marcar_stick_desconectado(nuevo_memory_stick);
+            break;
+        }
+
+        if (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            marcar_stick_desconectado(nuevo_memory_stick);
+            break;
+        }
+    }
+
+
     return NULL;
 }
 
