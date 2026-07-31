@@ -555,7 +555,12 @@ void *handle_cpu(void *arg)
                 log_info(log_ks, "## (%d) Libera el Mutex %s", pid, nombre_mutex);
                 pthread_mutex_lock(&mutex_cola_exec);
                 t_proceso_pcb* proceso_liberador = buscar_proceso_por_id(pid, cola_exec);
-                if (proceso_liberador != NULL && proceso_liberador->prioridad != proceso_liberador->prioridad_original) {
+                if (proceso_liberador == NULL) {
+                    log_error(log_ks,
+                              "No se encontro PID %d en EXEC al restaurar prioridad despues de liberar Mutex %s",
+                              pid,
+                              nombre_mutex);
+                } else if (proceso_liberador->prioridad != proceso_liberador->prioridad_original) {
 
                     int prioridad_anterior = proceso_liberador->prioridad;
                     proceso_liberador->prioridad= proceso_liberador->prioridad_original;
