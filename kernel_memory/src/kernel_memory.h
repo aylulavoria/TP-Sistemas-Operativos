@@ -142,3 +142,4 @@ void liberar_espacio_en_memoria(t_segmento* segmento);
 void agregar_espacio_libre_de_stick(uint32_t inicio_nuevo_stick, uint32_t tamanio_nuevo_stick);
 
 void destruir_metadata_suspendida(void *valor);
+static void marcar_stick_desconectado(t_memory_stick* stick);
