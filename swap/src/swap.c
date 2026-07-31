@@ -129,6 +129,9 @@ int main(int argc, char* argv[]) {
             case -1:
                 log_error(log_swap, "El servidor Kernel Memory se desconectó. Finalizando Swap");
                 munmap(espacio_swap_mmap, file_size);
+                close(conexion_kernel_memory);
+                config_destroy(config);
+                log_destroy(log_swap);
                 return EXIT_FAILURE;
             default:
                 log_warning(log_swap, "operacion desconocida: %d", codigo_operacion);
