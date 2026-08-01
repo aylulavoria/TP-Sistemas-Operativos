@@ -891,6 +891,12 @@ void *handle_ms(void *arg)
         }
 
         if (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            log_error(
+                log_km,
+                "Se detecto la desconexion del Memory Stick <%d> (revents: %d)",
+                id_ms,
+                descriptor.revents
+            );
             marcar_stick_desconectado(nuevo_memory_stick);
             break;
         }
@@ -1471,14 +1477,30 @@ void *obtener_contenido_segmento(t_segmento *segmento){
 static void marcar_stick_desconectado(t_memory_stick *stick) {
     pthread_mutex_lock(&mutex_sticks);
     int socket_desconectado = stick->socket;
+
+    // La desconexion puede ser detectada por poll o por una operacion de
+    // lectura/escritura. Solo el primer hilo que llegue debe procesarla.
+    if (socket_desconectado < 0) {
+        pthread_mutex_unlock(&mutex_sticks);
+        return;
+    }
+
     stick->socket = -1;
     pthread_mutex_unlock(&mutex_sticks);
 
-    if (socket_desconectado >= 0) {
-        close(socket_desconectado);
-        log_error(log_km, "Memory Stick <%d> desconectado", stick->id);
-        op_code memoria_corrupta = MEMORIA_CORRUPTA;
-        send(socket_ks, &memoria_corrupta, sizeof(memoria_corrupta), 0);
+    close(socket_desconectado);
+    log_error(log_km, "Memory Stick <%d> desconectado", stick->id);
+
+    op_code memoria_corrupta = MEMORIA_CORRUPTA;
+    int bytes_enviados = send(
+        socket_ks,
+        &memoria_corrupta,
+        sizeof(memoria_corrupta),
+        0
+    );
+
+    if (bytes_enviados != sizeof(memoria_corrupta)) {
+        log_error(log_km, "No se pudo informar MEMORIA_CORRUPTA al Kernel Scheduler");
     }
 }
 
