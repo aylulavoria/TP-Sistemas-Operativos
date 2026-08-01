@@ -872,35 +872,35 @@ void *handle_ms(void *arg)
     op_code mem_disponible = MEMORIA_DISPONIBLE;
     send(socket_ks,&mem_disponible, sizeof(op_code),0);
 
-    // struct pollfd descriptor = {
-    //     .fd = socket_ms,
-    //     .events = POLLERR | POLLHUP
-    // };
+    struct pollfd descriptor = {
+        .fd = socket_ms,
+        .events = POLLERR | POLLHUP
+    };
 
-    // while (true) {
-    //     int resultado = poll(&descriptor, 1, -1);
+    while (true) {
+        int resultado = poll(&descriptor, 1, -1);
 
-    //     if (resultado == -1) {
-    //         if (errno == EINTR) {
-    //             continue;
-    //         }
+        if (resultado == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
 
-    //         log_error(log_km, "Error monitoreando Memory Stick <%d>", id_ms);
-    //         marcar_stick_desconectado(nuevo_memory_stick);
-    //         break;
-    //     }
+            log_error(log_km, "Error monitoreando Memory Stick <%d>", id_ms);
+            marcar_stick_desconectado(nuevo_memory_stick);
+            break;
+        }
 
-    //     if (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL)) {
-    //         log_error(
-    //             log_km,
-    //             "Se detecto la desconexion del Memory Stick <%d> (revents: %d)",
-    //             id_ms,
-    //             descriptor.revents
-    //         );
-    //         marcar_stick_desconectado(nuevo_memory_stick);
-    //         break;
-    //     }
-    // }
+        if (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+            log_error(
+                log_km,
+                "Se detecto la desconexion del Memory Stick <%d> (revents: %d)",
+                id_ms,
+                descriptor.revents
+            );
+            marcar_stick_desconectado(nuevo_memory_stick);
+            break;
+        }
+    }
 
 
     return NULL;
@@ -1480,7 +1480,7 @@ static void marcar_stick_desconectado(t_memory_stick *stick) {
 
     // La desconexion puede ser detectada por poll o por una operacion de
     // lectura/escritura. Solo el primer hilo que llegue debe procesarla.
-    if (socket_desconectado >= 0) {
+    if (socket_desconectado < 0) {
         pthread_mutex_unlock(&mutex_sticks);
         return;
     }
