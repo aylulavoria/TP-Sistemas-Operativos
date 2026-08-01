@@ -73,6 +73,8 @@ int dma_leer_memoria(uint32_t dir_fisica, uint32_t bytes_a_leer, uint8_t* buffer
         puntero_direccion += bytes_a_leer_de_stick;
     }
 
+    log_info(log_cpu, "## PID %d, Accion: LEER - Direccion Fisica %u, Valor %s", cpu.pid, dir_fisica, buffer_de_tamanio_exacto);
+
     return 0;
     
 }
@@ -112,6 +114,8 @@ int dma_escribir_memoria(uint32_t dir_fisica, uint32_t bytes_a_escribir, uint8_t
 
         log_debug(log_cpu, "Bytes restantes: %d", bytes_restantes);
     }
+
+    log_info(log_cpu, "## PID %d, Accion: ESCRIBIR - Direccion Fisica %u, Valor %s", cpu.pid, dir_fisica, buffer);
 
     return 0;
 
