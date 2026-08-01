@@ -1480,7 +1480,7 @@ static void marcar_stick_desconectado(t_memory_stick *stick) {
 
     // La desconexion puede ser detectada por poll o por una operacion de
     // lectura/escritura. Solo el primer hilo que llegue debe procesarla.
-    if (socket_desconectado < 0) {
+    if (socket_desconectado >= 0) {
         pthread_mutex_unlock(&mutex_sticks);
         return;
     }
